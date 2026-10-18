@@ -7,6 +7,7 @@ trap 'rm -rf "$test_dir"' EXIT
 source <(sed '$d' "$repo_dir/inbox")
 INBOX_CONFIG_DIR="$test_dir/profiles"
 DEFAULT_CONFIG_FILE="$INBOX_CONFIG_DIR/default.conf"
+ENV_CONFIG_FILE="$INBOX_CONFIG_DIR/config.env"
 INBOX_IMAGE="test/inbox:arguments"
 mkdir -p "$test_dir/project with spaces"
 cd "$test_dir/project with spaces"
@@ -193,14 +194,59 @@ check_error 'Unknown command' unknown
 check_error 'Agent arguments must follow --' claude --help
 check_error 'Usage:'
 
-main profile set-default claude work > /dev/null
+# A checkout must support direct launcher execution.
+"$repo_dir/inbox" version > "$test_dir/direct-version"
+grep -q 'inbox version' "$test_dir/direct-version"
+checks=$((checks + 1))
+
+# Replacing defaults repairs invalid agents in either settings file.
+for settings_file in "$ENV_CONFIG_FILE" "$DEFAULT_CONFIG_FILE"; do
+    printf 'DEFAULT_AGENT=typo\nDEFAULT_PROFILE=old\n' > "$settings_file"
+    check_error 'Invalid DEFAULT_AGENT' profile default
+    main profile set-default claude work > /dev/null 2>&1
+    main profile default > "$test_dir/repaired-default" 2>&1
+    grep -q 'Default Agent: claude' "$test_dir/repaired-default"
+    grep -q 'Default Profile: work' "$test_dir/repaired-default"
+    rm -f "$ENV_CONFIG_FILE" "$DEFAULT_CONFIG_FILE"
+    checks=$((checks + 2))
+done
+
+# Syntax errors must still prevent writes.
+printf 'not an assignment\n' > "$ENV_CONFIG_FILE"
+cp "$ENV_CONFIG_FILE" "$test_dir/config-before"
+check_error 'Expected KEY=VALUE' profile set-default claude work
+cmp "$ENV_CONFIG_FILE" "$test_dir/config-before"
+rm "$ENV_CONFIG_FILE"
+checks=$((checks + 1))
+
+printf 'DEFAULT_AGENT=gemini\nDEFAULT_PROFILE=legacy\n' > "$DEFAULT_CONFIG_FILE"
+main profile default > "$test_dir/default-legacy" 2>&1
+grep -q 'Default Agent: gemini' "$test_dir/default-legacy"
+grep -q 'Default Profile: legacy' "$test_dir/default-legacy"
+grep -q 'deprecated' "$test_dir/default-legacy"
+printf 'DEFAULT_AGENT=$(touch %s/legacy-executed)\nDEFAULT_PROFILE=legacy\n' "$test_dir" > "$DEFAULT_CONFIG_FILE"
+check_error 'Invalid DEFAULT_AGENT' profile default
+test ! -e "$test_dir/legacy-executed"
+printf 'DEFAULT_AGENT=gemini\nDEFAULT_PROFILE=legacy\n' > "$DEFAULT_CONFIG_FILE"
+main profile set-default claude work > /dev/null 2> "$test_dir/deprecation-warning"
+grep -q 'DEFAULT_AGENT=claude' "$ENV_CONFIG_FILE"
+grep -q "DEFAULT_PROFILE='work'" "$ENV_CONFIG_FILE"
+test -f "$DEFAULT_CONFIG_FILE"
+grep -q 'deprecated' "$test_dir/deprecation-warning"
+main profile default > "$test_dir/default-new" 2>&1
+grep -q 'Default Agent: claude' "$test_dir/default-new"
+grep -q 'Default Profile: work' "$test_dir/default-new"
+printf 'DEFAULT_AGENT=codex\n' > "$ENV_CONFIG_FILE"
+main profile default > "$test_dir/default-partial" 2>&1
+grep -q 'Default Agent: codex' "$test_dir/default-partial"
+grep -q 'Default Profile: legacy' "$test_dir/default-partial"
 forwarded=()
-check_run claude work true false ''
+check_run claude legacy true false '' claude -p legacy
 check_run claude '' true false '' claude
 
 # Shared bind mounts come only from config.env, with last definition winning.
 cat > "$INBOX_CONFIG_DIR/config.env" <<'CONFIG'
-# Defaults remain in default.conf for now.
+# Defaults and shared mounts use the same settings file.
 DEFAULT_AGENT=codex
 DEFAULT_PROFILE=other
 INBOX_BIND_MOUNT_docs=invalid-overridden-value
@@ -215,7 +261,7 @@ expected_mounts=(--mount 'type=bind,src=/srv/reference,dst=/shared/docs,readonly
 for agent in antigravity claude codex gemini; do
     check_run "$agent" work false true /socket "$agent" -p work -n -A -D /socket
 done
-check_run claude work true false ''
+check_run codex other true false ''
 expect_sign_in_with_chatgpt=true
 forwarded=(login)
 check_run codex '' false false '' codex --sign-in-with-chatgpt
@@ -252,7 +298,7 @@ printf 'not an assignment\n' > "$INBOX_CONFIG_DIR/config.env"
 check_error 'Expected KEY=VALUE' claude
 main version > /dev/null
 main --help > /dev/null
-main profile default > /dev/null
+check_error 'Expected KEY=VALUE' profile default
 rm "$INBOX_CONFIG_DIR/config.env"
 check_run claude '' true false '' claude
 unset INBOX_BIND_MOUNT_host
@@ -279,6 +325,7 @@ INBOX_IMAGE="$INBOX_IMAGE" PATH="$test_dir/bin:$PATH" bash -c '
     source <(sed '\''$d'\'' "$1/inbox")
     INBOX_CONFIG_DIR="$2/profiles"
     DEFAULT_CONFIG_FILE="$INBOX_CONFIG_DIR/default.conf"
+    ENV_CONFIG_FILE="$INBOX_CONFIG_DIR/config.env"
     main claude -n -- --version
 ' test "$repo_dir" "$test_dir" > /dev/null 2>&1 || status=$?
 test "$status" = 37

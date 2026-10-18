@@ -31,7 +31,8 @@ Use `ro` for reference material. File permissions still apply; InBox does not ch
 Use `INBOX_BIND_MOUNT_<name>=/absolute/source:/absolute/target[:ro|rw]`.
 The name is any nonempty combination of ASCII letters, digits, and underscores; it need not be a number.
 Names are case-sensitive. Repeating a key replaces its value; **the last definition wins**.
-Only the final value is validated. Different keys create separate mounts, in first-key appearance order.
+Only the final mount value is validated, but every assignment must have valid syntax.
+Different keys create separate mounts, in first-key appearance order.
 
 The mode defaults to `rw`. Only bind mounts are supported; named Docker volumes are not accepted.
 Remove a key to remove its mount. An empty mount value is an error.
@@ -57,7 +58,8 @@ The following targets, their parents, and their children are reserved:
 
 Additional targets must not overlap each other. Use a separate location such as `/shared/reference`.
 An invalid configuration stops agent startup before Docker is called.
-Help and profile management remain available.
+Help, version, update, and profile listing remain available without parsing the settings file.
+Default inspection, profile path lookup, and `set-default` also validate the configuration syntax and shared mounts.
 
 InBox uses Docker's `--mount type=bind`, so a missing source produces a Docker error instead of creating a directory.
 Source paths belong to the Docker daemon's host; remote Docker and Docker Desktop may require additional setup.
@@ -69,7 +71,11 @@ The file is not forwarded into the container as environment variables.
 Other well-formed keys are ignored for now.
 `-n` controls agent approval defaults and does not disable mounts.
 
-`DEFAULT_AGENT` and `DEFAULT_PROFILE` still live in `~/.inbox/default.conf`.
-Their migration will be a separate change. `inbox profile set-default` continues to update only that file.
+`DEFAULT_AGENT` and `DEFAULT_PROFILE` also belong in `~/.inbox/config.env`.
+`inbox profile set-default` appends their new values while preserving existing mount settings.
+The old `~/.inbox/default.conf` is deprecated and remains a fallback for either key missing from `config.env`.
+InBox reads its simple assignments as literal data, prints a migration warning, and never executes it as shell code.
+For example, `DEFAULT_AGENT=claude` and `DEFAULT_PROFILE=work` select the usual startup profile.
+See [default startup](./default_startup.md) for migration and empty-value behavior.
 
 [Documentation index](./README.md) · [Security model](./security.md)

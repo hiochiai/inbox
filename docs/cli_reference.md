@@ -116,14 +116,15 @@ Use `$HOME/.inbox/claude` directly to locate the unnamed Claude profile.
 | `$HOME/.inbox/<agent>` | `/home/inbox` for an unnamed profile |
 | `$HOME/.inbox/<agent>-<profile>` | `/home/inbox` for a named profile |
 | Current directory | `/workspace` |
-| `$HOME/.inbox/default.conf` | Default selection; the launcher reads this as shell code |
-| `$HOME/.inbox/config.env` | Common bind mounts; read as literal Key-Value data |
+| `$HOME/.inbox/default.conf` | Deprecated fallback for default selection |
+| `$HOME/.inbox/config.env` | Default selection and common bind mounts; read as literal Key-Value data |
 | `<profile-directory>/Dockerfile` | Custom image definition |
 
 Launching creates the profile directory and runs `docker run -it --rm`.
 Both project and profile mounts are writable. InBox passes the host user's ID through `HOST_UID`.
 Additional [shared bind mounts](./shared_mounts.md) come from `INBOX_BIND_MOUNT_<name>` entries in `config.env`.
 Repeated keys use the last value. Values use `/absolute/source:/absolute/target[:ro|rw]`; mode defaults to `rw`.
+`DEFAULT_AGENT` and `DEFAULT_PROFILE` in `config.env` take precedence over matching values in the deprecated `default.conf`.
 The entrypoint attempts to match that ID, then runs the agent through `gosu inbox`.
 
 Host environment variables are forwarded only when explicitly requested with `-e KEY`.

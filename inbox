@@ -6,6 +6,7 @@ INBOX_VERSION="0.17.1"
 INBOX_CONFIG_DIR="${HOME}/.inbox"
 INBOX_IMAGE="${INBOX_IMAGE:-ghcr.io/hiochiai/inbox}"
 DEFAULT_CONFIG_FILE="${INBOX_CONFIG_DIR}/default.conf"
+ENV_CONFIG_FILE="${INBOX_CONFIG_DIR}/config.env"
 
 # --- Helper Functions ---
 
@@ -146,26 +147,15 @@ Examples:
 EOF
 }
 
-function get_default_agent_and_profile() {
-    if [[ -f "${DEFAULT_CONFIG_FILE}" ]]; then
-        # shellcheck source=/dev/null
-        source "${DEFAULT_CONFIG_FILE}"
-        echo "${DEFAULT_AGENT:-} ${DEFAULT_PROFILE:-}"
-    else
-        echo ""
-    fi
-}
-
-# Read data, not shell code. The caller owns bind_mount_args.
-function load_bind_mounts() {
-    local config_file="${INBOX_CONFIG_DIR}/config.env"
-    [[ -e "$config_file" ]] || return 0
+# Parse a restricted KEY=VALUE format. This function never evaluates the file.
+function parse_env_config() {
+    local config_file="$1"
     local line key value index found line_number=0
-    local keys=() values=() targets=(/home/inbox /workspace /run/ssh-agent /var/run/docker.sock)
+    PARSED_KEYS=()
+    PARSED_VALUES=()
     local assignment='^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)=(.*)$'
     local single="^'([^']*)'[[:space:]]*(#.*)?$"
     local double='^"([^"]*)"[[:space:]]*(#.*)?$'
-    local source_path target mode rest existing
     if [[ ! -f "$config_file" || ! -r "$config_file" ]]; then
         echo "Error: Cannot read $config_file." >&2
         return 1
@@ -188,59 +178,114 @@ function load_bind_mounts() {
                 return 1
             fi
         else
-            # An unquoted inline comment starts after whitespace.
+            # Strip an inline comment that follows at least one whitespace character
+            # (e.g. "value #comment" -> "value ").  %% removes the longest suffix
+            # matching "[[:space:]]#*", so a "#" not preceded by whitespace
+            # (e.g. "foo#bar") is left untouched as part of the value.
+            # A value that consists only of whitespace and "#..." is then caught by
+            # the regex below and treated as empty.
             value="${value%%[[:space:]]#*}"
             if [[ "$value" =~ ^[[:space:]]*# ]]; then
                 value=''
             fi
             value="${value%"${value##*[![:space:]]}"}"
         fi
-        [[ "$key" == INBOX_BIND_MOUNT_* ]] || continue
         if [[ "$key" == INBOX_BIND_MOUNT_ ]]; then
             echo "Error: $config_file:$line_number: Bind mount name must not be empty." >&2
             return 1
         fi
+        if [[ "$key" != INBOX_BIND_MOUNT_* && "$key" != DEFAULT_AGENT && "$key" != DEFAULT_PROFILE ]]; then
+            continue
+        fi
         found=false
-        for ((index=0; index<${#keys[@]}; index++)); do
-            if [[ "${keys[index]}" == "$key" ]]; then
-                values[index]="$value"
+        for ((index=0; index<${#PARSED_KEYS[@]}; index++)); do
+            if [[ "${PARSED_KEYS[index]}" == "$key" ]]; then
+                PARSED_VALUES[index]="$value"
                 found=true
                 break
             fi
         done
         if [[ "$found" == false ]]; then
-            keys+=("$key")
-            values+=("$value")
+            PARSED_KEYS+=("$key")
+            PARSED_VALUES+=("$value")
         fi
     done < "$config_file"
+}
 
-    # Validate only final values: repeated definitions have normal last-value semantics.
-    for ((index=0; index<${#keys[@]}; index++)); do
-        key="${keys[index]}"
-        value="${values[index]}"
-        source_path="${value%%:*}"
-        rest="${value#*:}"
-        target="${rest%%:*}"
-        mode=rw
-        [[ "$rest" != *:* ]] || mode="${rest#*:}"
-        if [[ "$value" != *:* || "$source_path" != /* || "$target" != /* || "$target" == / ||
-              ( "$mode" != ro && "$mode" != rw ) || "$source_path$target" == *','* ||
-              "$source_path$target" == *'"'* || "$source_path$target" =~ [[:cntrl:]] ||
-              "$target/" == *'/../'* || "$target/" == *'/./'* || "$target" == *'//'* || "$target" == */ ]]; then
-            echo "Error: $config_file: $key requires /absolute/source:/absolute/target[:ro|rw] (no commas, double quotes, or control characters)." >&2
-            return 1
-        fi
-        for existing in "${targets[@]}"; do
-            if [[ "$target" == "$existing" || "$target" == "$existing/"* || "$existing" == "$target/"* ]]; then
-                echo "Error: $config_file: $key target overlaps $existing." >&2
+# Read new settings and legacy defaults as data, never shell code. The caller owns bind_mount_args.
+function load_config() {
+    local validate_defaults="${1:-true}"
+    local config_file="${ENV_CONFIG_FILE:-${INBOX_CONFIG_DIR}/config.env}"
+    local index key value source_path target mode rest existing
+    local targets=(/home/inbox /workspace /run/ssh-agent /var/run/docker.sock)
+    CONFIG_DEFAULT_AGENT=''
+    CONFIG_DEFAULT_PROFILE=''
+    local has_agent=false has_profile=false
+
+    if [[ -e "$config_file" ]]; then
+        parse_env_config "$config_file" || return 1
+        for ((index=0; index<${#PARSED_KEYS[@]}; index++)); do
+            key="${PARSED_KEYS[index]}"
+            value="${PARSED_VALUES[index]}"
+            case "$key" in
+                DEFAULT_AGENT) CONFIG_DEFAULT_AGENT="$value"; has_agent=true ;;
+                DEFAULT_PROFILE) CONFIG_DEFAULT_PROFILE="$value"; has_profile=true ;;
+                INBOX_BIND_MOUNT_*) ;;
+            esac
+        done
+        for ((index=0; index<${#PARSED_KEYS[@]}; index++)); do
+            key="${PARSED_KEYS[index]}"
+            [[ "$key" == INBOX_BIND_MOUNT_* ]] || continue
+            value="${PARSED_VALUES[index]}"
+            source_path="${value%%:*}"
+            rest="${value#*:}"
+            target="${rest%%:*}"
+            mode=rw
+            [[ "$rest" != *:* ]] || mode="${rest#*:}"
+            if [[ "$value" != *:* || "$source_path" != /* || "$target" != /* || "$target" == / ||
+                  ( "$mode" != ro && "$mode" != rw ) || "$source_path$target" == *','* ||
+                  "$source_path$target" == *'"'* || "$source_path$target" =~ [[:cntrl:]] ||
+                  "$target/" == *'/../'* || "$target/" == *'/./'* || "$target" == *'//'* || "$target" == */ ]]; then
+                echo "Error: $config_file: $key requires /absolute/source:/absolute/target[:ro|rw] (no commas, double quotes, or control characters)." >&2
                 return 1
             fi
+            for existing in "${targets[@]}"; do
+                if [[ "$target" == "$existing" || "$target" == "$existing/"* || "$existing" == "$target/"* ]]; then
+                    echo "Error: $config_file: $key target overlaps $existing." >&2
+                    return 1
+                fi
+            done
+            targets+=("$target")
+            value="type=bind,src=$source_path,dst=$target"
+            [[ "$mode" != ro ]] || value+=",readonly"
+            bind_mount_args+=(--mount "$value")
         done
-        targets+=("$target")
-        value="type=bind,src=$source_path,dst=$target"
-        [[ "$mode" != ro ]] || value+=",readonly"
-        bind_mount_args+=(--mount "$value")
-    done
+    fi
+
+    if [[ -f "${DEFAULT_CONFIG_FILE}" ]]; then
+        echo "Warning: ${DEFAULT_CONFIG_FILE} is deprecated; move DEFAULT_AGENT and DEFAULT_PROFILE to ${config_file}." >&2
+        if [[ "$has_agent" == false || "$has_profile" == false ]]; then
+            parse_env_config "${DEFAULT_CONFIG_FILE}" || return 1
+            for ((index=0; index<${#PARSED_KEYS[@]}; index++)); do
+                key="${PARSED_KEYS[index]}"
+                value="${PARSED_VALUES[index]}"
+                case "$key" in
+                    DEFAULT_AGENT) [[ "$has_agent" == true ]] || CONFIG_DEFAULT_AGENT="$value" ;;
+                    DEFAULT_PROFILE) [[ "$has_profile" == true ]] || CONFIG_DEFAULT_PROFILE="$value" ;;
+                esac
+            done
+        fi
+    fi
+
+    if [[ "$validate_defaults" == true && -n "$CONFIG_DEFAULT_AGENT" ]]; then
+        if ! get_agent_details "$CONFIG_DEFAULT_AGENT" >/dev/null 2>&1; then
+            # Report the file that actually supplied the invalid value.
+            local agent_source="$config_file"
+            [[ "$has_agent" == true ]] || agent_source="${DEFAULT_CONFIG_FILE}"
+            echo "Error: Invalid DEFAULT_AGENT in ${agent_source}." >&2
+            return 1
+        fi
+    fi
 }
 
 function run_agent() {
@@ -261,7 +306,7 @@ function run_agent() {
     done
     local agent_args=("$@")
     local bind_mount_args=()
-    load_bind_mounts || return 1
+    load_config || return 1
 
     local default_args
     default_args=$(get_agent_details "${agent_name}")
@@ -406,7 +451,10 @@ function handle_profile_command() {
             fi
             ;;
         default)
-            read -r default_agent default_profile < <(get_default_agent_and_profile)
+            local bind_mount_args=()
+            load_config || exit 1
+            default_agent="$CONFIG_DEFAULT_AGENT"
+            default_profile="$CONFIG_DEFAULT_PROFILE"
             if [[ -n "${default_agent}" ]]; then
                 echo "Default Agent: ${default_agent}"
                 echo "Default Profile: ${default_profile:-<none>}"
@@ -420,10 +468,25 @@ function handle_profile_command() {
 
             require_arg "agent" "${agent}" "inbox profile set-default <agent> [<profile>]"
             validate_agent "${agent}"
+            local bind_mount_args=()
+            # Validate syntax and mounts, but allow replacing invalid defaults.
+            load_config false || exit 1
+            if [[ "$profile" == *"'"* || "$profile" == *$'\n'* || "$profile" == *$'\r'* ]]; then
+                echo "Error: Profile name cannot be represented in ${ENV_CONFIG_FILE}." >&2
+                exit 1
+            fi
 
             mkdir -p "${INBOX_CONFIG_DIR}"
-            echo "DEFAULT_AGENT=${agent}" > "${DEFAULT_CONFIG_FILE}"
-            echo "DEFAULT_PROFILE=${profile}" >> "${DEFAULT_CONFIG_FILE}"
+            if [[ -e "${ENV_CONFIG_FILE}" && ! -f "${ENV_CONFIG_FILE}" ]]; then
+                echo "Error: Cannot update ${ENV_CONFIG_FILE}: not a regular file." >&2
+                exit 1
+            fi
+            if [[ -e "${ENV_CONFIG_FILE}" && ! -w "${ENV_CONFIG_FILE}" ]]; then
+                echo "Error: Cannot write ${ENV_CONFIG_FILE}." >&2
+                exit 1
+            fi
+            printf '\nDEFAULT_AGENT=%s\nDEFAULT_PROFILE=' "${agent}" >> "${ENV_CONFIG_FILE}"
+            printf "'%s'\n" "${profile}" >> "${ENV_CONFIG_FILE}"
             echo "Default set to agent='${agent}' and profile='${profile:-default}'."
             ;;
         build-image)
@@ -452,7 +515,10 @@ function handle_profile_command() {
             fi
             ;;
         *)
-            read -r default_agent default_profile < <(get_default_agent_and_profile)
+            local bind_mount_args=()
+            load_config || exit 1
+            default_agent="$CONFIG_DEFAULT_AGENT"
+            default_profile="$CONFIG_DEFAULT_PROFILE"
             local agent="${sub_command:-${default_agent}}"
             local profile="${1:-${default_profile}}"
 
@@ -472,7 +538,10 @@ function handle_profile_command() {
 function main() {
     # If no arguments are provided, run the default agent or show usage
     if [[ $# -eq 0 ]]; then
-        read -r default_agent default_profile < <(get_default_agent_and_profile)
+        local bind_mount_args=()
+        load_config || exit 1
+        local default_agent="$CONFIG_DEFAULT_AGENT"
+        local default_profile="$CONFIG_DEFAULT_PROFILE"
         if [[ -n "${default_agent}" ]]; then
             run_agent "${default_agent}" "${default_profile}" "true" "false" "" "false" 0
         else

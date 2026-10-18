@@ -31,7 +31,7 @@ Direct ChatGPT login omits these flags automatically.
 InBox adds no capability restrictions, read-only root filesystem, resource limits, or restricted network.
 
 An agent can read credentials in its profile. Profiles organize accounts; they do not isolate users who distrust each other.
-Use trusted images and profile files. The launcher reads `~/.inbox/default.conf` as shell code.
+Use trusted images and profile files. The launcher parses `config.env` and deprecated `default.conf` as literal data; it does not execute either file.
 
 ### Optional host connections
 

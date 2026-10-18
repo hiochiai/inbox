@@ -2,6 +2,7 @@
 
 Choose the agent and profile that `inbox` starts with no arguments.
 Run these commands in your host terminal after installing InBox.
+`inbox profile set-default` saves the selection in `~/.inbox/config.env`.
 
 1. Save your selection:
 
@@ -33,6 +34,18 @@ Starting `inbox` with no arguments does not enable SSH or Docker socket access.
 
 Setting a default does not create a profile directory. The first launch creates it.
 The unnamed profile is a separate choice; see [profile selection rules](./cli_reference.md#manage-profiles-and-the-launcher).
+
+`~/.inbox/default.conf` is deprecated. Each key missing from `config.env` falls back to its legacy value.
+An explicitly empty value in `config.env` overrides the legacy value too.
+Running `inbox profile set-default` writes both keys to `config.env` and leaves `default.conf` in place.
+Settings-loading commands keep printing a migration warning while the old file exists, even after migration.
+
+Migrate by running `inbox profile set-default claude work`, using your agent and profile, or editing `config.env` directly.
+After checking the saved selection, remove the deprecated file to stop the warning.
+Legacy assignments must follow the [literal configuration format](./shared_mounts.md#keys-and-values); shell expressions are not evaluated.
+
+`set-default` can replace an invalid saved agent name. Syntax errors and invalid shared mounts must be fixed first.
+Profile names saved by this command cannot contain single quotes or line breaks.
 
 [Documentation index](./README.md) · [Manage profiles](./profiles.md)
 
