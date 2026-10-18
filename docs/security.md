@@ -7,6 +7,8 @@ InBox does not provide a hardened sandbox, a network policy, or encrypted creden
 
 By default, InBox mounts only the selected profile and current project.
 Other host files are not mounted separately. Files inside either selected directory are accessible to the agent.
+Configured [shared bind mounts](./shared_mounts.md) expose additional host paths to every agent and profile.
+Their `rw` mode permits changes shared across sessions; `ro` still permits reading the contents.
 Starting InBox from your home directory therefore exposes everything under that directory.
 
 Docker isolation depends on your Docker setup and operating system. It does not guarantee protection against container escapes.

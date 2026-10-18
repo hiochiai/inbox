@@ -33,6 +33,7 @@ function check_run() {
     expected+=(-v "$INBOX_CONFIG_DIR/$profile_dir:/home/inbox"
         -v "$test_dir/project with spaces:/workspace"
         -e "HOST_UID=$(id -u)")
+    expected+=(${expected_mounts[@]+"${expected_mounts[@]}"})
     if [[ "$ssh" == true ]]; then
         expected+=(-v "$SSH_AUTH_SOCK:/run/ssh-agent" -e SSH_AUTH_SOCK=/run/ssh-agent)
     fi
@@ -197,6 +198,65 @@ forwarded=()
 check_run claude work true false ''
 check_run claude '' true false '' claude
 
+# Shared bind mounts come only from config.env, with last definition winning.
+cat > "$INBOX_CONFIG_DIR/config.env" <<'CONFIG'
+# Defaults remain in default.conf for now.
+DEFAULT_AGENT=codex
+DEFAULT_PROFILE=other
+INBOX_BIND_MOUNT_docs=invalid-overridden-value
+INBOX_BIND_MOUNT_123='/srv/cache with spaces:/shared/cache'
+INBOX_BIND_MOUNT_docs="/srv/reference:/shared/docs:ro" # reference material
+INBOX_BIND_MOUNT_literal='/srv/$(touch should-not-exist):/shared/literal:rw'
+CONFIG
+export INBOX_BIND_MOUNT_host='/host/only:/shared/host'
+expected_mounts=(--mount 'type=bind,src=/srv/reference,dst=/shared/docs,readonly'
+    --mount 'type=bind,src=/srv/cache with spaces,dst=/shared/cache'
+    --mount 'type=bind,src=/srv/$(touch should-not-exist),dst=/shared/literal')
+for agent in antigravity claude codex gemini; do
+    check_run "$agent" work false true /socket "$agent" -p work -n -A -D /socket
+done
+check_run claude work true false ''
+expect_sign_in_with_chatgpt=true
+forwarded=(login)
+check_run codex '' false false '' codex --sign-in-with-chatgpt
+expect_sign_in_with_chatgpt=false
+forwarded=()
+test ! -e should-not-exist
+main profile set-default claude work > /dev/null
+grep -q 'INBOX_BIND_MOUNT_docs=' "$INBOX_CONFIG_DIR/config.env"
+
+# CRLF and no final newline; the final duplicate is the only mounted value.
+printf 'INBOX_BIND_MOUNT_data=/old:/shared/old\r\nINBOX_BIND_MOUNT_data=/new:/shared/new:ro' > "$INBOX_CONFIG_DIR/config.env"
+expected_mounts=(--mount 'type=bind,src=/new,dst=/shared/new,readonly')
+check_run claude '' true false '' claude
+expected_mounts=()
+printf 'INBOX_BIND_MOUNT_data=/srv/data:/shared/data:ro # first # second\n' > "$INBOX_CONFIG_DIR/config.env"
+expected_mounts=(--mount 'type=bind,src=/srv/data,dst=/shared/data,readonly')
+check_run claude '' true false '' claude
+expected_mounts=()
+for spec in 'named-volume:/shared/data' './relative:/shared/data' '/srv/data:relative' \
+    '/srv/data:/shared/data:bad' '/srv/data:/shared/data:ro:rw' '/srv/data:/workspace' \
+    '/srv/data:/home' '/srv/data:/home/inbox/cache' '/srv/data:/' \
+    '/srv/data:/shared/../workspace' '/srv/data:/shared//data' '/srv/data:/shared/data/' \
+    '/srv/comma,data:/shared/data' ''; do
+    printf 'INBOX_BIND_MOUNT_data=%s\n' "$spec" > "$INBOX_CONFIG_DIR/config.env"
+    check_error 'Error:.*config.env' claude
+done
+printf 'INBOX_BIND_MOUNT_a=/one:/shared\nINBOX_BIND_MOUNT_b=/two:/shared/child\n' > "$INBOX_CONFIG_DIR/config.env"
+check_error 'target overlaps' claude
+printf 'INBOX_BIND_MOUNT_=x\n' > "$INBOX_CONFIG_DIR/config.env"
+check_error 'name must not be empty' claude
+printf 'INBOX_BIND_MOUNT_data="unterminated\n' > "$INBOX_CONFIG_DIR/config.env"
+check_error 'Invalid quoted value' claude
+printf 'not an assignment\n' > "$INBOX_CONFIG_DIR/config.env"
+check_error 'Expected KEY=VALUE' claude
+main version > /dev/null
+main --help > /dev/null
+main profile default > /dev/null
+rm "$INBOX_CONFIG_DIR/config.env"
+check_run claude '' true false '' claude
+unset INBOX_BIND_MOUNT_host
+
 # Preserve Docker/agent failure status through the actual launcher process.
 mkdir -p "$test_dir/bin"
 cat > "$test_dir/bin/docker" <<'DOCKER'
@@ -204,6 +264,15 @@ cat > "$test_dir/bin/docker" <<'DOCKER'
 exit 37
 DOCKER
 chmod +x "$test_dir/bin/docker"
+# A malformed config must fail in the actual script, not just the sourced helpers.
+mkdir -p "$test_dir/home/.inbox"
+printf 'INBOX_BIND_MOUNT_bad=volume:/shared/data\n' > "$test_dir/home/.inbox/config.env"
+status=0
+HOME="$test_dir/home" INBOX_IMAGE="$INBOX_IMAGE" PATH="$test_dir/bin:$PATH" \
+    bash "$repo_dir/inbox" claude > "$test_dir/config-error" 2>&1 || status=$?
+test "$status" = 1
+grep -q 'requires /absolute/source' "$test_dir/config-error"
+checks=$((checks + 1))
 status=0
 # A separate process avoids conditional-function errexit behavior masking failures.
 INBOX_IMAGE="$INBOX_IMAGE" PATH="$test_dir/bin:$PATH" bash -c '

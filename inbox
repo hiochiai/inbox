@@ -86,6 +86,7 @@ Options:
 
 Defaults skip agent approval prompts. Use -n to omit those defaults.
 The current directory and selected profile are mounted read-write.
+Shared bind mounts are read from ~/.inbox/config.env (INBOX_BIND_MOUNT_<name>).
 
 Commands:
   profile               Manage agent profiles.
@@ -155,6 +156,93 @@ function get_default_agent_and_profile() {
     fi
 }
 
+# Read data, not shell code. The caller owns bind_mount_args.
+function load_bind_mounts() {
+    local config_file="${INBOX_CONFIG_DIR}/config.env"
+    [[ -e "$config_file" ]] || return 0
+    local line key value index found line_number=0
+    local keys=() values=() targets=(/home/inbox /workspace /run/ssh-agent /var/run/docker.sock)
+    local assignment='^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)=(.*)$'
+    local single="^'([^']*)'[[:space:]]*(#.*)?$"
+    local double='^"([^"]*)"[[:space:]]*(#.*)?$'
+    local source_path target mode rest existing
+    if [[ ! -f "$config_file" || ! -r "$config_file" ]]; then
+        echo "Error: Cannot read $config_file." >&2
+        return 1
+    fi
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line_number=$((line_number + 1))
+        line="${line%$'\r'}"
+        [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+        if [[ ! "$line" =~ $assignment ]]; then
+            echo "Error: $config_file:$line_number: Expected KEY=VALUE." >&2
+            return 1
+        fi
+        key="${BASH_REMATCH[1]}"
+        value="${BASH_REMATCH[2]}"
+        if [[ "$value" == \"* || "$value" == \'* ]]; then
+            if [[ "$value" =~ $single || "$value" =~ $double ]]; then
+                value="${BASH_REMATCH[1]}"
+            else
+                echo "Error: $config_file:$line_number: Invalid quoted value for $key." >&2
+                return 1
+            fi
+        else
+            # An unquoted inline comment starts after whitespace.
+            value="${value%%[[:space:]]#*}"
+            if [[ "$value" =~ ^[[:space:]]*# ]]; then
+                value=''
+            fi
+            value="${value%"${value##*[![:space:]]}"}"
+        fi
+        [[ "$key" == INBOX_BIND_MOUNT_* ]] || continue
+        if [[ "$key" == INBOX_BIND_MOUNT_ ]]; then
+            echo "Error: $config_file:$line_number: Bind mount name must not be empty." >&2
+            return 1
+        fi
+        found=false
+        for ((index=0; index<${#keys[@]}; index++)); do
+            if [[ "${keys[index]}" == "$key" ]]; then
+                values[index]="$value"
+                found=true
+                break
+            fi
+        done
+        if [[ "$found" == false ]]; then
+            keys+=("$key")
+            values+=("$value")
+        fi
+    done < "$config_file"
+
+    # Validate only final values: repeated definitions have normal last-value semantics.
+    for ((index=0; index<${#keys[@]}; index++)); do
+        key="${keys[index]}"
+        value="${values[index]}"
+        source_path="${value%%:*}"
+        rest="${value#*:}"
+        target="${rest%%:*}"
+        mode=rw
+        [[ "$rest" != *:* ]] || mode="${rest#*:}"
+        if [[ "$value" != *:* || "$source_path" != /* || "$target" != /* || "$target" == / ||
+              ( "$mode" != ro && "$mode" != rw ) || "$source_path$target" == *','* ||
+              "$source_path$target" == *'"'* || "$source_path$target" =~ [[:cntrl:]] ||
+              "$target/" == *'/../'* || "$target/" == *'/./'* || "$target" == *'//'* || "$target" == */ ]]; then
+            echo "Error: $config_file: $key requires /absolute/source:/absolute/target[:ro|rw] (no commas, double quotes, or control characters)." >&2
+            return 1
+        fi
+        for existing in "${targets[@]}"; do
+            if [[ "$target" == "$existing" || "$target" == "$existing/"* || "$existing" == "$target/"* ]]; then
+                echo "Error: $config_file: $key target overlaps $existing." >&2
+                return 1
+            fi
+        done
+        targets+=("$target")
+        value="type=bind,src=$source_path,dst=$target"
+        [[ "$mode" != ro ]] || value+=",readonly"
+        bind_mount_args+=(--mount "$value")
+    done
+}
+
 function run_agent() {
     local agent_name="$1"
     local profile_name="$2"
@@ -172,6 +260,8 @@ function run_agent() {
         env_count=$((env_count - 1))
     done
     local agent_args=("$@")
+    local bind_mount_args=()
+    load_bind_mounts || return 1
 
     local default_args
     default_args=$(get_agent_details "${agent_name}")
@@ -227,6 +317,7 @@ function run_agent() {
     docker_run_cmd+=("-v" "${host_config_dir}:/home/inbox")
     docker_run_cmd+=("-v" "$(pwd):/workspace")
     docker_run_cmd+=("-e" "HOST_UID=$(id -u)")
+    docker_run_cmd+=(${bind_mount_args[@]+"${bind_mount_args[@]}"})
 
     # Add SSH Agent forwarding if requested
     if [[ "${enable_ssh_agent}" == "true" ]]; then

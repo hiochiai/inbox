@@ -13,6 +13,7 @@ Choose a task below. Commands run in your host terminal unless a page says other
 - [Set default startup](./default_startup.md)
 - [Pass agent arguments](./passing_arguments.md)
 - [Add tools with a custom image](./custom_images.md)
+- [Share directories across agents](./shared_mounts.md)
 
 ### Advanced tasks
 

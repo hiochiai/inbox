@@ -61,6 +61,7 @@ To return to your saved work login, exit and run `inbox claude -p work -n` again
 - [Run your first session](./docs/getting_started.md)
 - [Create and switch profiles](./docs/profiles.md)
 - [Set default startup](./docs/default_startup.md)
+- [Share directories across agents](./docs/shared_mounts.md)
 - [Pass agent arguments](./docs/passing_arguments.md)
 - [Add tools with a custom image](./docs/custom_images.md)
 - [Let an agent use Docker](./docs/docker_outside_of_docker.md)
