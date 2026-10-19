@@ -32,7 +32,8 @@ Argument rules:
 - Put InBox options before `--` and agent arguments after it.
 - Unknown options and positional arguments before `--` are errors.
 - Give option values as separate, non-empty arguments. Values cannot start with `-`.
-- Joined forms such as `--profile=work` and combined flags such as `-nA` are unsupported.
+- Joined or attached values such as `--profile=work`, `--env=KEY=value`, and `-eKEY=value` are unsupported.
+- Combined flags such as `-nA` are unsupported.
 - Repeated profile or socket options use the last value.
 - InBox removes the first `--`. Later separators and empty arguments are preserved.
 - `--` alone is allowed and adds no agent arguments.
@@ -62,8 +63,6 @@ Quote values for your host shell. InBox does not evaluate their contents.
 `HOST_UID`, `INBOX_SIGN_IN_WITH_CHATGPT`, and `INBOX_SHARED_DIR` are reserved and rejected.
 Setting `SSH_AUTH_SOCK` with `-e` is rejected when `-A` is enabled, regardless of option order.
 Options apply to this launch only, including the Codex login action; they are not saved in profiles.
-Put them before `--`. After `--`, they are passed unchanged to the agent.
-Use separate arguments; `--env=KEY=VALUE` and `-eKEY=VALUE` are unsupported.
 For secrets, prefer name-only forwarding to avoid writing values into shell history.
 InBox does not print environment values; they remain accessible inside the container and through Docker inspection.
 
@@ -112,13 +111,6 @@ Use `$HOME/.inbox/claude` directly to locate the unnamed Claude profile.
 
 ### Paths and container behavior
 
-Every agent and profile also receives a writable shared directory.
-The mapping is `$HOME/.inbox/shared` to `/home/inbox/shared`.
-Startup creates a missing source and sets the reserved container variable `INBOX_SHARED_DIR` to that container path.
-The `--no-shared` launch option omits this mount and variable without affecting project or profile mounts.
-`-n` does not disable sharing. Existing profile-local `shared` directories are hidden while sharing is enabled.
-See the [shared-directory guide](./shared_mounts.md) for errors and migration behavior.
-
 | Host path | Container path or purpose |
 | --- | --- |
 | `$HOME/.inbox/<agent>` | `/home/inbox` for an unnamed profile |
@@ -126,15 +118,16 @@ See the [shared-directory guide](./shared_mounts.md) for errors and migration be
 | `$HOME/.inbox/shared` | `/home/inbox/shared` unless `--no-shared` is used |
 | Current directory | `/workspace` |
 | `$HOME/.inbox/default.conf` | Deprecated fallback for default selection |
-| `$HOME/.inbox/config.env` | Default selection; read as literal Key-Value data |
+| `$HOME/.inbox/config.env` | [Default selection and configuration format](./default_startup.md#configuration-format) |
 | `<profile-directory>/Dockerfile` | Custom image definition |
 
-Launching creates the profile directory and runs `docker run -it --rm`.
-Project, profile, and default shared mounts are writable. InBox passes the host user's ID through `HOST_UID`.
-`INBOX_BIND_MOUNT_<name>` settings are no longer supported and cause a configuration error.
-See [mount migration](./shared_mounts.md#migrate-old-mount-settings).
-`DEFAULT_AGENT` and `DEFAULT_PROFILE` in `config.env` take precedence over matching values in the deprecated `default.conf`.
-The entrypoint attempts to match that ID, then runs the agent through `gosu inbox`.
+Launching creates missing profile and enabled shared directories, then runs `docker run -it --rm`.
+Project, profile, and shared mounts are writable.
+With sharing enabled, `INBOX_SHARED_DIR` identifies the shared container path.
+See the [shared-directory guide](./shared_mounts.md) for profile conflicts and permissions.
+
+InBox passes the host user's ID through `HOST_UID`. The entrypoint matches that ID, then runs the agent through `gosu inbox`.
+User-ID setup failures stop startup.
 
 Host environment variables are forwarded only when explicitly requested with `-e KEY`.
 `-A` forwards the SSH socket variable; direct ChatGPT login sets its own relay variable.
