@@ -42,6 +42,9 @@ inbox claude -p work -n
 
 Switching profiles changes the login and settings. It does not copy your project.
 The agent always works on the directory where you start InBox.
+Configured shared mounts remain shared across profiles.
+The [default shared directory](./shared_mounts.md) is also common to work and personal profiles.
+Switching profiles does not switch or clear its contents.
 
 ### Use the unnamed profile
 

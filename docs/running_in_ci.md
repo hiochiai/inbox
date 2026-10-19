@@ -2,6 +2,8 @@
 
 Use InBox images directly in CI. The `inbox` launcher requires an interactive terminal.
 This example runs Claude in GitLab CI with a saved `work` profile.
+The [default shared mount](./shared_mounts.md) belongs to the launcher, not the image entrypoint.
+Direct Docker runs and CI jobs need explicit shared mounts.
 
 ### GitLab Runner setup
 

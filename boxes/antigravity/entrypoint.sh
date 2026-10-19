@@ -7,8 +7,24 @@ HOST_UID=${HOST_UID:-1000}
 echo "inbox ALL=(ALL) NOPASSWD: /usr/bin/apt, /usr/bin/apt-get" > /etc/sudoers.d/inbox-apt
 chmod 440 /etc/sudoers.d/inbox-apt
 
-# Update inbox user's UID to match host user. Keep setup messages out of command output.
-usermod -u "$HOST_UID" inbox >/dev/null 2>&1 || true
+# Match the host UID without recursively changing ownership under mounted HOME.
+if [[ "$(id -u inbox)" != "$HOST_UID" ]]; then
+    original_home=$(getent passwd inbox | cut -d: -f6)
+    [[ -n "$original_home" ]] || { echo "Error: Cannot find the inbox home directory." >&2; exit 1; }
+    temporary_home=$(mktemp -d /tmp/inbox-user.XXXXXXXX) || exit 1
+    uid_status=0
+    usermod -d "$temporary_home" -u "$HOST_UID" inbox || uid_status=$?
+    # Restore HOME even if the UID update failed. Never move mounted files.
+    if ! usermod -d "$original_home" inbox; then
+        echo "Error: Cannot restore the inbox home directory." >&2
+        exit 1
+    fi
+    rmdir "$temporary_home" || exit 1
+    if [[ "$uid_status" != 0 ]]; then
+        echo "Error: Cannot match inbox UID to HOST_UID=$HOST_UID." >&2
+        exit "$uid_status"
+    fi
+fi
 
 # Fix ownership of SSH_AUTH_SOCK
 if [[ -n "${SSH_AUTH_SOCK:-}" ]]; then

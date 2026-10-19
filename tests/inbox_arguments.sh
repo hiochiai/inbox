@@ -34,6 +34,10 @@ function check_run() {
     expected+=(-v "$INBOX_CONFIG_DIR/$profile_dir:/home/inbox"
         -v "$test_dir/project with spaces:/workspace"
         -e "HOST_UID=$(id -u)")
+    if [[ "${expect_shared:-true}" == true ]]; then
+        expected+=(--mount "type=bind,src=$INBOX_CONFIG_DIR/shared,dst=/home/inbox/shared"
+            -e INBOX_SHARED_DIR=/home/inbox/shared)
+    fi
     expected+=(${expected_mounts[@]+"${expected_mounts[@]}"})
     if [[ "$ssh" == true ]]; then
         expected+=(-v "$SSH_AUTH_SOCK:/run/ssh-agent" -e SSH_AUTH_SOCK=/run/ssh-agent)
@@ -141,7 +145,7 @@ for agent in antigravity claude codex gemini; do
         check_error 'Invalid environment variable name' "$agent" -e "$spec"
         ! grep -q private-value "$test_dir/error"
     done
-    for spec in HOST_UID HOST_UID=123 INBOX_SIGN_IN_WITH_CHATGPT=1; do
+    for spec in HOST_UID HOST_UID=123 INBOX_SIGN_IN_WITH_CHATGPT=1 INBOX_SHARED_DIR INBOX_SHARED_DIR=/elsewhere; do
         check_error 'reserved by InBox' "$agent" -e "$spec"
     done
     check_error 'SSH_AUTH_SOCK cannot be set' "$agent" -A -e SSH_AUTH_SOCK=/tmp/socket
@@ -153,6 +157,88 @@ for agent in antigravity claude codex gemini; do
     check_error 'Agent arguments must follow --' "$agent" --env=KEY=value
     check_error 'Agent arguments must follow --' "$agent" -eKEY=value
 done
+
+# Sharing is independent of approval flags, agent arguments, and login actions.
+forwarded=()
+rmdir "$INBOX_CONFIG_DIR/shared"
+expect_shared=false
+for agent in antigravity claude codex gemini; do
+    check_run "$agent" work false false '' "$agent" -p work -n --no-shared --no-shared
+    test ! -e "$INBOX_CONFIG_DIR/shared"
+done
+expect_sign_in_with_chatgpt=true
+forwarded=(login)
+check_run codex work false false '' codex -p work --no-shared --sign-in-with-chatgpt
+test ! -e "$INBOX_CONFIG_DIR/shared"
+expect_sign_in_with_chatgpt=false
+expect_shared=true
+forwarded=(--no-shared)
+check_run claude '' false false '' claude -n -- --no-shared
+test -d "$INBOX_CONFIG_DIR/shared"
+forwarded=()
+
+# Existing profile contents are preserved, and unsafe mount targets stop startup.
+mkdir -p "$INBOX_CONFIG_DIR/claude-work/shared"
+printf 'private\n' > "$INBOX_CONFIG_DIR/claude-work/shared/notes"
+check_run claude work true false '' claude -p work
+grep -q 'will be hidden' "$test_dir/output"
+grep -q private "$INBOX_CONFIG_DIR/claude-work/shared/notes"
+rm -r "$INBOX_CONFIG_DIR/claude-work/shared"
+touch "$INBOX_CONFIG_DIR/claude-work/shared"
+check_error 'must not be a file or symbolic link' claude -p work
+expect_shared=false
+check_run claude work true false '' claude -p work --no-shared
+expect_shared=true
+rm "$INBOX_CONFIG_DIR/claude-work/shared"
+for target in "$INBOX_CONFIG_DIR/shared" "$test_dir/missing-target"; do
+    ln -s "$target" "$INBOX_CONFIG_DIR/claude-work/shared"
+    check_error 'must not be a file or symbolic link' claude -p work
+    rm "$INBOX_CONFIG_DIR/claude-work/shared"
+done
+
+# Invalid source paths are never silently replaced; opt-out bypasses source checks.
+rmdir "$INBOX_CONFIG_DIR/shared"
+touch "$INBOX_CONFIG_DIR/shared"
+check_error 'must be a directory' claude
+expect_shared=false
+check_run claude '' true false '' claude --no-shared
+expect_shared=true
+rm "$INBOX_CONFIG_DIR/shared"
+ln -s "$test_dir/missing-shared" "$INBOX_CONFIG_DIR/shared"
+check_error 'must be a directory' claude
+rm "$INBOX_CONFIG_DIR/shared"
+
+# A source creation failure must stop before Docker, including in conditional callers.
+(
+    function mkdir() {
+        if [[ "${2:-}" == "$INBOX_CONFIG_DIR/shared" ]]; then return 1; fi
+        command mkdir "$@"
+    }
+    check_error 'Cannot create shared directory' claude
+)
+checks=$((checks + 1))
+
+# Read-only management operations and set-default must not create shared storage.
+main --help > /dev/null
+main version > /dev/null
+main profile list > /dev/null
+main profile default > /dev/null
+main profile claude work > /dev/null
+main profile set-default claude work > /dev/null
+test ! -e "$INBOX_CONFIG_DIR/shared"
+check_run claude work true false ''
+test -d "$INBOX_CONFIG_DIR/shared"
+rm "$ENV_CONFIG_FILE"
+
+# Preserve spaces and shell metacharacters in the source as a single Docker argument.
+saved_config_dir="$INBOX_CONFIG_DIR"
+INBOX_CONFIG_DIR="$test_dir/shared profiles with spaces"
+check_run claude '' true false '' claude
+test -d "$INBOX_CONFIG_DIR/shared"
+INBOX_CONFIG_DIR="$test_dir/comma,profiles"
+check_error 'absolute path without commas' claude
+INBOX_CONFIG_DIR="$saved_config_dir"
+
 expected_env=('LOGIN_TEST=value')
 expect_sign_in_with_chatgpt=true
 forwarded=(login)
@@ -261,6 +347,9 @@ expected_mounts=(--mount 'type=bind,src=/srv/reference,dst=/shared/docs,readonly
 for agent in antigravity claude codex gemini; do
     check_run "$agent" work false true /socket "$agent" -p work -n -A -D /socket
 done
+expect_shared=false
+check_run claude work true false '' claude -p work --no-shared
+expect_shared=true
 check_run codex other true false ''
 expect_sign_in_with_chatgpt=true
 forwarded=(login)
@@ -282,7 +371,8 @@ check_run claude '' true false '' claude
 expected_mounts=()
 for spec in 'named-volume:/shared/data' './relative:/shared/data' '/srv/data:relative' \
     '/srv/data:/shared/data:bad' '/srv/data:/shared/data:ro:rw' '/srv/data:/workspace' \
-    '/srv/data:/home' '/srv/data:/home/inbox/cache' '/srv/data:/' \
+    '/srv/data:/home' '/srv/data:/home/inbox/cache' '/srv/data:/home/inbox/shared' \
+    '/srv/data:/home/inbox/shared/child' '/srv/data:/' \
     '/srv/data:/shared/../workspace' '/srv/data:/shared//data' '/srv/data:/shared/data/' \
     '/srv/comma,data:/shared/data' ''; do
     printf 'INBOX_BIND_MOUNT_data=%s\n' "$spec" > "$INBOX_CONFIG_DIR/config.env"

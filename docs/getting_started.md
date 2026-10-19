@@ -26,7 +26,8 @@ Run the commands below in your host terminal, from a project the agent may edit.
    ```
 
    The first run may download an image. InBox creates `~/.inbox/claude-work` and starts Claude.
-   `-n` omits InBox's default flag that skips approvals. Your project and profile are still writable.
+   `-n` omits InBox's default flag that skips approvals. Your project, profile, and shared directory are still writable.
+   The [shared directory](./shared_mounts.md) is available to all profiles; use `--no-shared` to omit it.
 
 3. Follow the login prompts. Open the displayed URL in your browser when requested.
    Ask Claude to explain the project. Provider usage charges may apply.

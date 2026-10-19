@@ -6,11 +6,17 @@ A container runs the agent. InBox removes the container when the session ends.
 ```text
 Host                              Container
 ~/.inbox/claude-work  ---------->  /home/inbox  (writable)
+~/.inbox/shared       ---------->  /home/inbox/shared  (writable)
 current project      ---------->  /workspace   (writable)
 selected image       ---------->  agent and tools
 
-After exit: the profile and project remain on the host.
+After exit: the profile, project, and shared files remain on the host.
 ```
+
+`~/.inbox/shared` also mounts read-write at `/home/inbox/shared`.
+It persists independently of profiles and is shared across all agents, profiles, and projects for the host user.
+Existing profile-local `shared` directories are hidden while this mount is enabled, without deleting their contents.
+See the [shared-directory guide](./shared_mounts.md) for the `--no-shared` option and compatibility rules.
 
 ### What belongs to a profile?
 
@@ -23,7 +29,8 @@ You can use the same profile in different projects.
 ### Where do tools live?
 
 An image supplies the agent and installed tools. Add tools with a [custom image](./custom_images.md) to keep them across sessions.
-Changes outside the mounted profile and project disappear when the container exits.
+Changes outside bind mounts or other persistent volumes disappear when the container exits.
+Configured shared mounts also persist; the default shared directory does too.
 
 A profile Dockerfile defines its custom image. You must build it before use.
 See [image selection](./cli_reference.md#image-selection) for overrides.

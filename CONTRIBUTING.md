@@ -8,10 +8,12 @@ Keep the launcher small. Discuss new runtime or security layers before implement
 ```bash
 bash -n inbox
 bash tests/inbox_arguments.sh
+bash tests/entrypoint_uid.sh
 ```
 
 The regression test uses fake Docker calls and temporary profiles. It needs no daemon, credentials, or network.
 Test container changes separately with Docker. Never use personal credentials in automated tests.
+Run `bash tests/shared_mounts_docker.sh <built-image>` to check shared data and ownership with disposable fixtures.
 
 ## Architecture and adding an agent
 
@@ -32,6 +34,10 @@ Document any defaults that affect approvals.
 
 The launcher mounts the profile and project as writable directories and requires a terminal.
 It passes `HOST_UID` and explicitly requested variables through `-e` / `--env`. See the [CLI reference](./docs/cli_reference.md) for the full behavior.
+
+The launcher also mounts the [shared directory](./docs/shared_mounts.md) across agents and profiles.
+Keep user-configured mounts under `/home/inbox` forbidden; only the built-in shared mount is an exception.
+Test directory creation, opt-out, reserved environment variables, and existing profile `shared` paths when changing this behavior.
 
 Build and check an image without credentials:
 

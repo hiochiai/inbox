@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # --- Configuration ---
-INBOX_VERSION="0.18.0"
+INBOX_VERSION="0.19.0"
 INBOX_CONFIG_DIR="${HOME}/.inbox"
 INBOX_IMAGE="${INBOX_IMAGE:-ghcr.io/hiochiai/inbox}"
 DEFAULT_CONFIG_FILE="${INBOX_CONFIG_DIR}/default.conf"
@@ -62,7 +62,7 @@ function print_usage() {
 InBox runs coding agents in disposable Docker containers with persistent profiles.
 
 Usage:
-  inbox <agent> [-p <profile>] [-n] [-A] [--sign-in-with-chatgpt] [-D <path>] [-e <KEY[=VALUE]>] [-- agent_args...]
+  inbox <agent> [-p <profile>] [-n] [--no-shared] [-A] [--sign-in-with-chatgpt] [-D <path>] [-e <KEY[=VALUE]>] [-- agent_args...]
   inbox [command] [command_options]
 
 Agents:
@@ -77,6 +77,7 @@ Options:
                         Repeatable; last value wins. Unset host variables are errors.
   -p, --profile <name>  Use a specific profile for the agent.
   -n, --no-defaults     Do not use the default arguments for the agent.
+  --no-shared          Do not mount ~/.inbox/shared for this launch.
   -A, --ssh-agent       Enable SSH Agent forwarding to the container.
   --sign-in-with-chatgpt
                         Start Codex ChatGPT browser login directly, then exit.
@@ -87,6 +88,8 @@ Options:
 
 Defaults skip agent approval prompts. Use -n to omit those defaults.
 The current directory and selected profile are mounted read-write.
+~/.inbox/shared is mounted read-write at /home/inbox/shared across all agents and profiles.
+Use --no-shared to omit this default shared mount; -n does not disable it.
 Shared bind mounts are read from ~/.inbox/config.env (INBOX_BIND_MOUNT_<name>).
 
 Commands:
@@ -288,6 +291,35 @@ function load_config() {
     fi
 }
 
+# The caller owns shared_mount_args. Keep user-configured mounts out of /home/inbox.
+function prepare_shared_mount() {
+    local profile_dir="$1"
+    local source_path="${INBOX_CONFIG_DIR}/shared"
+    local profile_target="${profile_dir}/shared"
+    if [[ "$source_path" != /* || "$source_path" == *','* ||
+          "$source_path" == *'"'* || "$source_path" =~ [[:cntrl:]] ]]; then
+        echo "Error: Shared directory requires an absolute path without commas, double quotes, or control characters. Use --no-shared to disable it." >&2
+        return 1
+    fi
+    if [[ -L "$profile_target" || ( -e "$profile_target" && ! -d "$profile_target" ) ]]; then
+        echo "Error: $profile_target must not be a file or symbolic link. Move it or use --no-shared." >&2
+        return 1
+    fi
+    if [[ -d "$profile_target" ]]; then
+        echo "Warning: $profile_target will be hidden by the shared mount; host contents remain unchanged. Use --no-shared to access it." >&2
+    fi
+    if [[ -L "$source_path" || ( -e "$source_path" && ! -d "$source_path" ) ]]; then
+        echo "Error: $source_path must be a directory, not a file or symbolic link." >&2
+        return 1
+    fi
+    if ! mkdir -p "$source_path"; then
+        echo "Error: Cannot create shared directory $source_path." >&2
+        return 1
+    fi
+    shared_mount_args=(--mount "type=bind,src=$source_path,dst=/home/inbox/shared"
+        -e INBOX_SHARED_DIR=/home/inbox/shared)
+}
+
 function run_agent() {
     local agent_name="$1"
     local profile_name="$2"
@@ -295,8 +327,9 @@ function run_agent() {
     local enable_ssh_agent="$4"
     local docker_socket="$5"
     local sign_in_with_chatgpt="$6"
-    local env_count="$7"
-    shift 7
+    local enable_shared="$7"
+    local env_count="$8"
+    shift 8
     local container_env=()
     local env_entry
     while [[ "$env_count" -gt 0 ]]; do
@@ -315,6 +348,10 @@ function run_agent() {
 
     local host_config_dir="${INBOX_CONFIG_DIR}/${config_dir_name}"
     mkdir -p "${host_config_dir}"
+    local shared_mount_args=()
+    if [[ "$enable_shared" == true ]]; then
+        prepare_shared_mount "$host_config_dir" || return 1
+    fi
 
     local final_agent_args=()
     if [[ "${sign_in_with_chatgpt}" == "true" ]]; then
@@ -362,6 +399,7 @@ function run_agent() {
     docker_run_cmd+=("-v" "${host_config_dir}:/home/inbox")
     docker_run_cmd+=("-v" "$(pwd):/workspace")
     docker_run_cmd+=("-e" "HOST_UID=$(id -u)")
+    docker_run_cmd+=(${shared_mount_args[@]+"${shared_mount_args[@]}"})
     docker_run_cmd+=(${bind_mount_args[@]+"${bind_mount_args[@]}"})
 
     # Add SSH Agent forwarding if requested
@@ -543,7 +581,7 @@ function main() {
         local default_agent="$CONFIG_DEFAULT_AGENT"
         local default_profile="$CONFIG_DEFAULT_PROFILE"
         if [[ -n "${default_agent}" ]]; then
-            run_agent "${default_agent}" "${default_profile}" "true" "false" "" "false" 0
+            run_agent "${default_agent}" "${default_profile}" "true" "false" "" "false" "true" 0
         else
             print_usage
             exit 1
@@ -561,6 +599,7 @@ function main() {
         local enable_ssh_agent="false"
         local docker_socket=""
         local sign_in_with_chatgpt="false"
+        local enable_shared="true"
         local pass_through_args=()
         local container_env=()
         local env_spec env_key
@@ -575,7 +614,7 @@ function main() {
                         exit 1
                     fi
                     case "$env_key" in
-                        HOST_UID|INBOX_SIGN_IN_WITH_CHATGPT)
+                        HOST_UID|INBOX_SIGN_IN_WITH_CHATGPT|INBOX_SHARED_DIR)
                             echo "Error: Environment variable '$env_key' is reserved by InBox." >&2
                             exit 1
                             ;;
@@ -595,6 +634,10 @@ function main() {
                     ;;
                 -n|--no-defaults)
                     use_default_args="false"
+                    shift
+                    ;;
+                --no-shared)
+                    enable_shared="false"
                     shift
                     ;;
                 --sign-in-with-chatgpt)
@@ -641,7 +684,7 @@ function main() {
             done
         fi
 
-        run_agent "${command}" "${profile}" "${use_default_args}" "${enable_ssh_agent}" "${docker_socket}" "${sign_in_with_chatgpt}" "${#container_env[@]}" ${container_env[@]+"${container_env[@]}"} ${pass_through_args[@]+"${pass_through_args[@]}"}
+        run_agent "${command}" "${profile}" "${use_default_args}" "${enable_ssh_agent}" "${docker_socket}" "${sign_in_with_chatgpt}" "${enable_shared}" "${#container_env[@]}" ${container_env[@]+"${container_env[@]}"} ${pass_through_args[@]+"${pass_through_args[@]}"}
         return
     fi
 
