@@ -38,7 +38,6 @@ function check_run() {
         expected+=(--mount "type=bind,src=$INBOX_CONFIG_DIR/shared,dst=/home/inbox/shared"
             -e INBOX_SHARED_DIR=/home/inbox/shared)
     fi
-    expected+=(${expected_mounts[@]+"${expected_mounts[@]}"})
     if [[ "$ssh" == true ]]; then
         expected+=(-v "$SSH_AUTH_SOCK:/run/ssh-agent" -e SSH_AUTH_SOCK=/run/ssh-agent)
     fi
@@ -330,68 +329,37 @@ forwarded=()
 check_run claude legacy true false '' claude -p legacy
 check_run claude '' true false '' claude
 
-# Shared bind mounts come only from config.env, with last definition winning.
-cat > "$INBOX_CONFIG_DIR/config.env" <<'CONFIG'
-# Defaults and shared mounts use the same settings file.
-DEFAULT_AGENT=codex
-DEFAULT_PROFILE=other
-INBOX_BIND_MOUNT_docs=invalid-overridden-value
-INBOX_BIND_MOUNT_123='/srv/cache with spaces:/shared/cache'
-INBOX_BIND_MOUNT_docs="/srv/reference:/shared/docs:ro" # reference material
-INBOX_BIND_MOUNT_literal='/srv/$(touch should-not-exist):/shared/literal:rw'
-CONFIG
-export INBOX_BIND_MOUNT_host='/host/only:/shared/host'
-expected_mounts=(--mount 'type=bind,src=/srv/reference,dst=/shared/docs,readonly'
-    --mount 'type=bind,src=/srv/cache with spaces,dst=/shared/cache'
-    --mount 'type=bind,src=/srv/$(touch should-not-exist),dst=/shared/literal')
-for agent in antigravity claude codex gemini; do
-    check_run "$agent" work false true /socket "$agent" -p work -n -A -D /socket
-done
-expect_shared=false
-check_run claude work true false '' claude -p work --no-shared
-expect_shared=true
-check_run codex other true false ''
-expect_sign_in_with_chatgpt=true
-forwarded=(login)
-check_run codex '' false false '' codex --sign-in-with-chatgpt
-expect_sign_in_with_chatgpt=false
+# Unrecognized configuration keys do not affect startup.
+printf "UNRELATED_SETTING=value\n" > "$ENV_CONFIG_FILE"
+rm "$DEFAULT_CONFIG_FILE"
 forwarded=()
-test ! -e should-not-exist
-main profile set-default claude work > /dev/null
-grep -q 'INBOX_BIND_MOUNT_docs=' "$INBOX_CONFIG_DIR/config.env"
+check_run claude "" true false "" claude
+rm "$ENV_CONFIG_FILE"
 
-# CRLF and no final newline; the final duplicate is the only mounted value.
-printf 'INBOX_BIND_MOUNT_data=/old:/shared/old\r\nINBOX_BIND_MOUNT_data=/new:/shared/new:ro' > "$INBOX_CONFIG_DIR/config.env"
-expected_mounts=(--mount 'type=bind,src=/new,dst=/shared/new,readonly')
-check_run claude '' true false '' claude
-expected_mounts=()
-printf 'INBOX_BIND_MOUNT_data=/srv/data:/shared/data:ro # first # second\n' > "$INBOX_CONFIG_DIR/config.env"
-expected_mounts=(--mount 'type=bind,src=/srv/data,dst=/shared/data,readonly')
-check_run claude '' true false '' claude
-expected_mounts=()
-for spec in 'named-volume:/shared/data' './relative:/shared/data' '/srv/data:relative' \
-    '/srv/data:/shared/data:bad' '/srv/data:/shared/data:ro:rw' '/srv/data:/workspace' \
-    '/srv/data:/home' '/srv/data:/home/inbox/cache' '/srv/data:/home/inbox/shared' \
-    '/srv/data:/home/inbox/shared/child' '/srv/data:/' \
-    '/srv/data:/shared/../workspace' '/srv/data:/shared//data' '/srv/data:/shared/data/' \
-    '/srv/comma,data:/shared/data' ''; do
-    printf 'INBOX_BIND_MOUNT_data=%s\n' "$spec" > "$INBOX_CONFIG_DIR/config.env"
-    check_error 'Error:.*config.env' claude
-done
-printf 'INBOX_BIND_MOUNT_a=/one:/shared\nINBOX_BIND_MOUNT_b=/two:/shared/child\n' > "$INBOX_CONFIG_DIR/config.env"
-check_error 'target overlaps' claude
-printf 'INBOX_BIND_MOUNT_=x\n' > "$INBOX_CONFIG_DIR/config.env"
-check_error 'name must not be empty' claude
-printf 'INBOX_BIND_MOUNT_data="unterminated\n' > "$INBOX_CONFIG_DIR/config.env"
-check_error 'Invalid quoted value' claude
-printf 'not an assignment\n' > "$INBOX_CONFIG_DIR/config.env"
-check_error 'Expected KEY=VALUE' claude
-main version > /dev/null
-main --help > /dev/null
-check_error 'Expected KEY=VALUE' profile default
-rm "$INBOX_CONFIG_DIR/config.env"
-check_run claude '' true false '' claude
-unset INBOX_BIND_MOUNT_host
+# Defaults come from the user configuration, not host variables or project files.
+export DEFAULT_AGENT=codex DEFAULT_PROFILE=other
+printf "DEFAULT_AGENT=gemini\nDEFAULT_PROFILE=project\n" > .env
+check_error "Usage:"
+unset DEFAULT_AGENT DEFAULT_PROFILE
+rm .env
+
+# Literal defaults retain duplicate, quoting, CRLF, and no-final-newline behavior.
+printf "DEFAULT_AGENT=bad\r\nDEFAULT_AGENT=codex\r\nDEFAULT_PROFILE=work" > "$ENV_CONFIG_FILE"
+check_run codex work true false ""
+printf "DEFAULT_AGENT=claude # first # second\nDEFAULT_PROFILE=work\n" > "$ENV_CONFIG_FILE"
+check_run claude work true false ""
+printf "DEFAULT_AGENT=\"claude\" # comment\nDEFAULT_PROFILE='work'\n" > "$ENV_CONFIG_FILE"
+check_run claude work true false ""
+printf 'DEFAULT_AGENT=$(touch should-not-exist)\n' > "$ENV_CONFIG_FILE"
+check_error "Invalid DEFAULT_AGENT" claude
+test ! -e should-not-exist
+printf 'DEFAULT_PROFILE="unterminated\n' > "$ENV_CONFIG_FILE"
+check_error "Invalid quoted value" claude
+printf "not an assignment\n" > "$ENV_CONFIG_FILE"
+check_error "Expected KEY=VALUE" claude
+check_error "Expected KEY=VALUE" profile default
+rm "$ENV_CONFIG_FILE"
+check_run claude "" true false "" claude
 
 # Preserve Docker/agent failure status through the actual launcher process.
 mkdir -p "$test_dir/bin"
@@ -402,12 +370,12 @@ DOCKER
 chmod +x "$test_dir/bin/docker"
 # A malformed config must fail in the actual script, not just the sourced helpers.
 mkdir -p "$test_dir/home/.inbox"
-printf 'INBOX_BIND_MOUNT_bad=volume:/shared/data\n' > "$test_dir/home/.inbox/config.env"
+printf 'not an assignment\n' > "$test_dir/home/.inbox/config.env"
 status=0
 HOME="$test_dir/home" INBOX_IMAGE="$INBOX_IMAGE" PATH="$test_dir/bin:$PATH" \
     bash "$repo_dir/inbox" claude > "$test_dir/config-error" 2>&1 || status=$?
 test "$status" = 1
-grep -q 'requires /absolute/source' "$test_dir/config-error"
+grep -q 'Expected KEY=VALUE' "$test_dir/config-error"
 checks=$((checks + 1))
 status=0
 # A separate process avoids conditional-function errexit behavior masking failures.

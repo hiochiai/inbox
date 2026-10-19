@@ -7,8 +7,6 @@ InBox does not provide a hardened sandbox, a network policy, or encrypted creden
 
 By default, InBox mounts the selected profile, current project, and `~/.inbox/shared`.
 Files inside these directories are accessible to the agent.
-Configured [shared bind mounts](./shared_mounts.md) expose additional host paths to every agent and profile.
-Their `rw` mode permits changes shared across sessions; `ro` still permits reading the contents.
 Starting InBox from your home directory therefore exposes everything under that directory.
 
 The [default shared directory](./shared_mounts.md) exposes `~/.inbox/shared` read-write at `/home/inbox/shared`.
@@ -59,7 +57,7 @@ Custom image builds use the profile directory as their build context.
 Use a [`.dockerignore`](./custom_images.md#prepare-and-build) to exclude credentials before building.
 
 For experiments, use a separate project copy and profile. InBox does not create project copies automatically.
-Also use `--no-shared` and review additional mounts to avoid changing shared data.
+Also use `--no-shared` and check the project and profile paths to avoid exposing shared data.
 A Git worktree may share Git metadata; it is not a security boundary.
 
 ### Local-first does not mean offline

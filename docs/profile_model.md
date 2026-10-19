@@ -30,7 +30,7 @@ You can use the same profile in different projects.
 
 An image supplies the agent and installed tools. Add tools with a [custom image](./custom_images.md) to keep them across sessions.
 Changes outside bind mounts or other persistent volumes disappear when the container exits.
-Configured shared mounts also persist; the default shared directory does too.
+The default shared directory also persists.
 
 A profile Dockerfile defines its custom image. You must build it before use.
 See [image selection](./cli_reference.md#image-selection) for overrides.

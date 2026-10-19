@@ -90,7 +90,6 @@ Defaults skip agent approval prompts. Use -n to omit those defaults.
 The current directory and selected profile are mounted read-write.
 ~/.inbox/shared is mounted read-write at /home/inbox/shared across all agents and profiles.
 Use --no-shared to omit this default shared mount; -n does not disable it.
-Shared bind mounts are read from ~/.inbox/config.env (INBOX_BIND_MOUNT_<name>).
 
 Commands:
   profile               Manage agent profiles.
@@ -193,11 +192,7 @@ function parse_env_config() {
             fi
             value="${value%"${value##*[![:space:]]}"}"
         fi
-        if [[ "$key" == INBOX_BIND_MOUNT_ ]]; then
-            echo "Error: $config_file:$line_number: Bind mount name must not be empty." >&2
-            return 1
-        fi
-        if [[ "$key" != INBOX_BIND_MOUNT_* && "$key" != DEFAULT_AGENT && "$key" != DEFAULT_PROFILE ]]; then
+        if [[ "$key" != DEFAULT_AGENT && "$key" != DEFAULT_PROFILE ]]; then
             continue
         fi
         found=false
@@ -215,12 +210,11 @@ function parse_env_config() {
     done < "$config_file"
 }
 
-# Read new settings and legacy defaults as data, never shell code. The caller owns bind_mount_args.
+# Read new settings and legacy defaults as data, never shell code.
 function load_config() {
     local validate_defaults="${1:-true}"
     local config_file="${ENV_CONFIG_FILE:-${INBOX_CONFIG_DIR}/config.env}"
-    local index key value source_path target mode rest existing
-    local targets=(/home/inbox /workspace /run/ssh-agent /var/run/docker.sock)
+    local index key value
     CONFIG_DEFAULT_AGENT=''
     CONFIG_DEFAULT_PROFILE=''
     local has_agent=false has_profile=false
@@ -233,35 +227,7 @@ function load_config() {
             case "$key" in
                 DEFAULT_AGENT) CONFIG_DEFAULT_AGENT="$value"; has_agent=true ;;
                 DEFAULT_PROFILE) CONFIG_DEFAULT_PROFILE="$value"; has_profile=true ;;
-                INBOX_BIND_MOUNT_*) ;;
             esac
-        done
-        for ((index=0; index<${#PARSED_KEYS[@]}; index++)); do
-            key="${PARSED_KEYS[index]}"
-            [[ "$key" == INBOX_BIND_MOUNT_* ]] || continue
-            value="${PARSED_VALUES[index]}"
-            source_path="${value%%:*}"
-            rest="${value#*:}"
-            target="${rest%%:*}"
-            mode=rw
-            [[ "$rest" != *:* ]] || mode="${rest#*:}"
-            if [[ "$value" != *:* || "$source_path" != /* || "$target" != /* || "$target" == / ||
-                  ( "$mode" != ro && "$mode" != rw ) || "$source_path$target" == *','* ||
-                  "$source_path$target" == *'"'* || "$source_path$target" =~ [[:cntrl:]] ||
-                  "$target/" == *'/../'* || "$target/" == *'/./'* || "$target" == *'//'* || "$target" == */ ]]; then
-                echo "Error: $config_file: $key requires /absolute/source:/absolute/target[:ro|rw] (no commas, double quotes, or control characters)." >&2
-                return 1
-            fi
-            for existing in "${targets[@]}"; do
-                if [[ "$target" == "$existing" || "$target" == "$existing/"* || "$existing" == "$target/"* ]]; then
-                    echo "Error: $config_file: $key target overlaps $existing." >&2
-                    return 1
-                fi
-            done
-            targets+=("$target")
-            value="type=bind,src=$source_path,dst=$target"
-            [[ "$mode" != ro ]] || value+=",readonly"
-            bind_mount_args+=(--mount "$value")
         done
     fi
 
@@ -291,7 +257,7 @@ function load_config() {
     fi
 }
 
-# The caller owns shared_mount_args. Keep user-configured mounts out of /home/inbox.
+# The caller owns shared_mount_args.
 function prepare_shared_mount() {
     local profile_dir="$1"
     local source_path="${INBOX_CONFIG_DIR}/shared"
@@ -338,7 +304,7 @@ function run_agent() {
         env_count=$((env_count - 1))
     done
     local agent_args=("$@")
-    local bind_mount_args=()
+
     load_config || return 1
 
     local default_args
@@ -400,7 +366,6 @@ function run_agent() {
     docker_run_cmd+=("-v" "$(pwd):/workspace")
     docker_run_cmd+=("-e" "HOST_UID=$(id -u)")
     docker_run_cmd+=(${shared_mount_args[@]+"${shared_mount_args[@]}"})
-    docker_run_cmd+=(${bind_mount_args[@]+"${bind_mount_args[@]}"})
 
     # Add SSH Agent forwarding if requested
     if [[ "${enable_ssh_agent}" == "true" ]]; then
@@ -489,7 +454,6 @@ function handle_profile_command() {
             fi
             ;;
         default)
-            local bind_mount_args=()
             load_config || exit 1
             default_agent="$CONFIG_DEFAULT_AGENT"
             default_profile="$CONFIG_DEFAULT_PROFILE"
@@ -506,8 +470,8 @@ function handle_profile_command() {
 
             require_arg "agent" "${agent}" "inbox profile set-default <agent> [<profile>]"
             validate_agent "${agent}"
-            local bind_mount_args=()
-            # Validate syntax and mounts, but allow replacing invalid defaults.
+
+            # Validate configuration, but allow replacing invalid defaults.
             load_config false || exit 1
             if [[ "$profile" == *"'"* || "$profile" == *$'\n'* || "$profile" == *$'\r'* ]]; then
                 echo "Error: Profile name cannot be represented in ${ENV_CONFIG_FILE}." >&2
@@ -553,7 +517,6 @@ function handle_profile_command() {
             fi
             ;;
         *)
-            local bind_mount_args=()
             load_config || exit 1
             default_agent="$CONFIG_DEFAULT_AGENT"
             default_profile="$CONFIG_DEFAULT_PROFILE"
@@ -576,7 +539,6 @@ function handle_profile_command() {
 function main() {
     # If no arguments are provided, run the default agent or show usage
     if [[ $# -eq 0 ]]; then
-        local bind_mount_args=()
         load_config || exit 1
         local default_agent="$CONFIG_DEFAULT_AGENT"
         local default_profile="$CONFIG_DEFAULT_PROFILE"

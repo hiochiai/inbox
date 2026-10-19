@@ -36,7 +36,6 @@ The launcher mounts the profile and project as writable directories and requires
 It passes `HOST_UID` and explicitly requested variables through `-e` / `--env`. See the [CLI reference](./docs/cli_reference.md) for the full behavior.
 
 The launcher also mounts the [shared directory](./docs/shared_mounts.md) across agents and profiles.
-Keep user-configured mounts under `/home/inbox` forbidden; only the built-in shared mount is an exception.
 Test directory creation, opt-out, reserved environment variables, and existing profile `shared` paths when changing this behavior.
 
 Build and check an image without credentials:

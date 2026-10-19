@@ -16,7 +16,7 @@ Agents: `claude`, `codex`, `antigravity`, and `gemini` (deprecated in InBox).
 | `-p`, `--profile <name>` | Unnamed profile | Select a profile for this agent |
 | `-e`, `--env <KEY[=VALUE]>` | No extra variables | Set a value or forward an exported host variable; repeatable |
 | `-n`, `--no-defaults` | Off | Omit the default flag that skips agent approvals |
-| `--no-shared` | Off | Omit the default shared mount for this launch; keep configured mounts |
+| `--no-shared` | Off | Omit the default shared mount for this launch |
 | `-A`, `--ssh-agent` | Off | Forward `SSH_AUTH_SOCK`; warn if unset |
 | `-D`, `--docker-socket <path>` | No socket | Mount at `/var/run/docker.sock`; warn but continue if the source is not a socket |
 | `--sign-in-with-chatgpt` | Off | Codex only: sign in through a browser, then exit |
@@ -115,7 +115,7 @@ Use `$HOME/.inbox/claude` directly to locate the unnamed Claude profile.
 Every agent and profile also receives a writable shared directory.
 The mapping is `$HOME/.inbox/shared` to `/home/inbox/shared`.
 Startup creates a missing source and sets the reserved container variable `INBOX_SHARED_DIR` to that container path.
-The `--no-shared` launch option omits this mount and variable without affecting configured mounts.
+The `--no-shared` launch option omits this mount and variable without affecting project or profile mounts.
 `-n` does not disable sharing. Existing profile-local `shared` directories are hidden while sharing is enabled.
 See the [shared-directory guide](./shared_mounts.md) for errors and migration behavior.
 
@@ -126,13 +126,13 @@ See the [shared-directory guide](./shared_mounts.md) for errors and migration be
 | `$HOME/.inbox/shared` | `/home/inbox/shared` unless `--no-shared` is used |
 | Current directory | `/workspace` |
 | `$HOME/.inbox/default.conf` | Deprecated fallback for default selection |
-| `$HOME/.inbox/config.env` | Default selection and common bind mounts; read as literal Key-Value data |
+| `$HOME/.inbox/config.env` | Default selection; read as literal Key-Value data |
 | `<profile-directory>/Dockerfile` | Custom image definition |
 
 Launching creates the profile directory and runs `docker run -it --rm`.
 Project, profile, and default shared mounts are writable. InBox passes the host user's ID through `HOST_UID`.
-Additional [shared bind mounts](./shared_mounts.md) come from `INBOX_BIND_MOUNT_<name>` entries in `config.env`.
-Repeated keys use the last value. Values use `/absolute/source:/absolute/target[:ro|rw]`; mode defaults to `rw`.
+`INBOX_BIND_MOUNT_<name>` settings are no longer supported and cause a configuration error.
+See [mount migration](./shared_mounts.md#migrate-old-mount-settings).
 `DEFAULT_AGENT` and `DEFAULT_PROFILE` in `config.env` take precedence over matching values in the deprecated `default.conf`.
 The entrypoint attempts to match that ID, then runs the agent through `gosu inbox`.
 

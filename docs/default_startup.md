@@ -42,10 +42,22 @@ Settings-loading commands keep printing a migration warning while the old file e
 
 Migrate by running `inbox profile set-default claude work`, using your agent and profile, or editing `config.env` directly.
 After checking the saved selection, remove the deprecated file to stop the warning.
-Legacy assignments must follow the [literal configuration format](./shared_mounts.md#keys-and-values); shell expressions are not evaluated.
+Legacy assignments must follow the [literal configuration format](#configuration-format); shell expressions are not evaluated.
 
-`set-default` can replace an invalid saved agent name. Syntax errors and invalid shared mounts must be fixed first.
+`set-default` can replace an invalid saved agent name. Syntax errors must be fixed first.
 Profile names saved by this command cannot contain single quotes or line breaks.
+
+### Configuration format
+
+`~/.inbox/config.env` accepts `DEFAULT_AGENT` and `DEFAULT_PROFILE` as literal `KEY=VALUE` assignments.
+Project `.env` files and similarly named host environment variables do not supply these settings.
+InBox does not forward the configuration file as container environment variables.
+
+Blank lines, `#` comments, quoted values, CRLF, and a missing final newline are supported.
+Use no spaces around `=`. Inline comments follow a closing quote or whitespace after an unquoted value.
+Quote values containing spaces or `#`. Repeated keys use the last value; every assignment must have valid syntax.
+Shell commands, variable expansion, escapes, and multiline values are not evaluated. `export KEY=VALUE` is unsupported.
+Other well-formed keys are ignored.
 
 [Documentation index](./README.md) · [Manage profiles](./profiles.md)
 
