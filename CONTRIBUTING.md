@@ -12,7 +12,7 @@ bash tests/entrypoint_uid.sh
 ```
 
 The regression test uses fake Docker calls and temporary profiles. It needs no daemon, credentials, or network.
-Test container changes separately with Docker. Never use personal credentials in automated tests.
+Run `bash tests/inbox_ask_docker.sh <built-codex-image>` on the Docker host for child launch, mount and cancellation tests. Test container changes separately with Docker. Never use personal credentials in automated tests.
 Run `bash tests/shared_mounts_docker.sh <built-image>` to check shared data and ownership with disposable fixtures.
 
 ## Architecture and adding an agent
@@ -41,7 +41,7 @@ Test directory creation, opt-out, reserved environment variables, and existing p
 Build and check an image without credentials:
 
 ```bash
-docker build -t inbox-claude:contributor boxes/claude
+docker build -t inbox-claude:contributor -f boxes/claude/Dockerfile .
 docker run --rm inbox-claude:contributor --help
 ```
 

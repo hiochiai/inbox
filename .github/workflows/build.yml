@@ -73,7 +73,8 @@ jobs:
     - name: Build Antigravity image for testing
       uses: docker/build-push-action@v5
       with:
-        context: ./boxes/antigravity
+        context: .
+        file: ./boxes/antigravity/Dockerfile
         platforms: linux/amd64,linux/arm64
         load: true
         push: false
@@ -100,7 +101,8 @@ jobs:
       if: github.event_name == 'push' || github.event_name == 'schedule'
       uses: docker/build-push-action@v5
       with:
-        context: ./boxes/antigravity
+        context: .
+        file: ./boxes/antigravity/Dockerfile
         platforms: linux/amd64,linux/arm64
         push: true
         tags: |
@@ -151,7 +153,8 @@ jobs:
     - name: Build Claude image for testing
       uses: docker/build-push-action@v5
       with:
-        context: ./boxes/claude
+        context: .
+        file: ./boxes/claude/Dockerfile
         platforms: linux/amd64,linux/arm64
         build-args: |
           CLAUDE_CODE_VERSION=${{ steps.claude-version.outputs.version }}
@@ -180,7 +183,8 @@ jobs:
       if: github.event_name == 'push' || github.event_name == 'schedule'
       uses: docker/build-push-action@v5
       with:
-        context: ./boxes/claude
+        context: .
+        file: ./boxes/claude/Dockerfile
         platforms: linux/amd64,linux/arm64
         build-args: |
           CLAUDE_CODE_VERSION=${{ steps.claude-version.outputs.version }}
@@ -256,7 +260,8 @@ jobs:
     - name: Build Codex image for testing
       uses: docker/build-push-action@v5
       with:
-        context: ./boxes/codex
+        context: .
+        file: ./boxes/codex/Dockerfile
         platforms: linux/${{ matrix.arch }}
         build-args: |
           CODEX_VERSION=${{ env.CODEX_VERSION }}
@@ -275,6 +280,9 @@ jobs:
         docker run --rm --platform "linux/$ARCH" -e INBOX_SIGN_IN_WITH_CHATGPT=1 inbox-codex:test --version
         docker run --rm --platform "linux/$ARCH" --entrypoint node -v "$PWD/tests:/tests:ro" inbox-codex:test /tests/codex-sign-in-with-chatgpt.cjs /usr/local/lib/inbox/sign-in-with-chatgpt.cjs
 
+    - name: Test a child request through the host launcher
+      run: bash tests/inbox_ask_docker.sh inbox-codex:test
+
     - name: Log in to GitHub Container Registry
       if: github.event_name == 'push' || github.event_name == 'schedule'
       uses: docker/login-action@v3
@@ -288,7 +296,8 @@ jobs:
       id: push
       uses: docker/build-push-action@v5
       with:
-        context: ./boxes/codex
+        context: .
+        file: ./boxes/codex/Dockerfile
         platforms: linux/${{ matrix.arch }}
         build-args: |
           CODEX_VERSION=${{ env.CODEX_VERSION }}

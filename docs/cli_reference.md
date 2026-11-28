@@ -62,7 +62,7 @@ Use `-e KEY=` for an explicit empty value. Repeated keys use the last occurrence
 Names must match `[A-Za-z_][A-Za-z0-9_]*`. Values can contain spaces, newlines, and additional equals signs.
 Quote values for your host shell. InBox does not evaluate their contents.
 
-`HOST_UID`, `INBOX_SIGN_IN_WITH_CHATGPT`, and `INBOX_SHARED_DIR` are reserved and rejected.
+`HOST_UID`, `INBOX_SIGN_IN_WITH_CHATGPT`, and `INBOX_SHARED_DIR` are reserved and rejected. Claude, Codex and Antigravity also reserve `INBOX_LAUNCH`, `INBOX_ASK_DAEMON`, `INBOX_ASK_WORKSPACE`, and `INBOX_ASK_PROFILES` for launch settings and child requests.
 Setting `SSH_AUTH_SOCK` with `-e` is rejected when `-A` is enabled, regardless of option order.
 Options apply to this launch only, including the Codex login action; they are not saved in profiles.
 For secrets, prefer name-only forwarding to avoid writing values into shell history.

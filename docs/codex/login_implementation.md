@@ -9,7 +9,7 @@ Both the launcher and Codex image must include the login feature.
 From the repository root, run:
 
 ```bash
-docker build -t inbox-codex:sign-in-with-chatgpt boxes/codex
+docker build -t inbox-codex:sign-in-with-chatgpt -f boxes/codex/Dockerfile .
 INBOX_IMAGE=inbox-codex:sign-in-with-chatgpt ./inbox codex -p work --sign-in-with-chatgpt
 ```
 

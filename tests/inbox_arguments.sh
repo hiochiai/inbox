@@ -17,6 +17,7 @@ checks=0
 forwarded=()
 
 function docker() {
+    if [[ $1 == info ]]; then echo fixture-daemon; return; fi
     printf '%s\0' "$@" > "$test_dir/actual"
     return "${docker_exit:-0}"
 }
@@ -27,6 +28,8 @@ function check_run() {
     shift 5
     local profile_dir="$agent"
     [[ -z "$profile" ]] || profile_dir="$agent-$profile"
+    rm -f "$test_dir/actual"
+    (main "$@") > "$test_dir/output" 2>&1
     local expected=(run -it --rm)
     if [[ "${expect_sign_in_with_chatgpt:-false}" == true ]]; then
         expected+=(-p 127.0.0.1:1455:61455 -e INBOX_SIGN_IN_WITH_CHATGPT=1)
@@ -37,6 +40,19 @@ function check_run() {
     if [[ "${expect_shared:-true}" == true ]]; then
         expected+=(--mount "type=bind,src=$INBOX_CONFIG_DIR/shared,dst=/home/inbox/shared"
             -e INBOX_SHARED_DIR=/home/inbox/shared)
+    fi
+    if [[ "$agent" != gemini ]]; then
+        expected+=(-e INBOX_LAUNCH=parent)
+        if [[ -n "$socket" ]]; then
+            local dir key rows=''
+            for dir in "$INBOX_CONFIG_DIR"/*; do
+                key=${dir##*/}
+                case "$key" in claude|claude-*|codex|codex-*|antigravity|antigravity-*) ;; *) continue ;; esac
+                [[ -d "$dir" ]] || continue
+                rows+="$key"$'\timage\t'"$INBOX_IMAGE"$'\t'"$(cd "$dir" && pwd -P)"$'\n'
+            done
+            expected+=(-e INBOX_ASK_DAEMON=fixture-daemon -e "INBOX_ASK_WORKSPACE=$(pwd -P)" -e "INBOX_ASK_PROFILES=${rows%$'\n'}")
+        fi
     fi
     if [[ "$ssh" == true ]]; then
         expected+=(-v "$SSH_AUTH_SOCK:/run/ssh-agent" -e SSH_AUTH_SOCK=/run/ssh-agent)
@@ -58,8 +74,6 @@ function check_run() {
     if [[ ${#forwarded[@]} -gt 0 ]]; then
         expected+=("${forwarded[@]}")
     fi
-    rm -f "$test_dir/actual"
-    (main "$@") > "$test_dir/output" 2>&1
     printf '%s\0' "${expected[@]}" > "$test_dir/expected"
     if ! cmp -s "$test_dir/expected" "$test_dir/actual"; then
         printf 'FAIL: Docker argv for %s\n' "$*" >&2
@@ -140,6 +154,11 @@ for agent in antigravity claude codex gemini; do
         check_error 'Invalid environment variable name' "$agent" -e "$spec"
         ! grep -q private-value "$test_dir/error"
     done
+    if [[ $agent != gemini ]]; then
+        for spec in INBOX_LAUNCH INBOX_ASK_PROFILES INBOX_ASK_WORKSPACE INBOX_ASK_DAEMON; do
+            check_error 'reserved' "$agent" -e "$spec"
+        done
+    fi
     for spec in HOST_UID HOST_UID=123 INBOX_SIGN_IN_WITH_CHATGPT=1 INBOX_SHARED_DIR INBOX_SHARED_DIR=/elsewhere; do
         check_error 'reserved by InBox' "$agent" -e "$spec"
     done
@@ -226,6 +245,22 @@ test -d "$INBOX_CONFIG_DIR/shared"
 rm "$ENV_CONFIG_FILE"
 
 # Preserve spaces and shell metacharacters in the source as a single Docker argument.
+(
+    INBOX_CONFIG_DIR="$test_dir/child catalog"
+    INBOX_IMAGE=registry/inbox
+    mkdir -p "$INBOX_CONFIG_DIR"/{claude-work,codex,antigravity}
+    INBOX_CONFIG_DIR=$(cd "$INBOX_CONFIG_DIR" && pwd -P)
+    touch "$INBOX_CONFIG_DIR/claude-work/Dockerfile"
+    bad="$test_dir/"$'trailing-newline\n'
+    mkdir -p "$bad"; ln -s "$bad" "$INBOX_CONFIG_DIR/claude-invalid-target"
+    actual=$(ask_profiles)
+    expected=$(printf '%s\t%s\t%s\t%s\n' \
+        antigravity image "registry/inbox:$INBOX_VERSION-antigravity" "$INBOX_CONFIG_DIR/antigravity" \
+        claude-work custom registry/inbox:claude-work "$INBOX_CONFIG_DIR/claude-work" \
+        codex image "registry/inbox:$INBOX_VERSION-codex" "$INBOX_CONFIG_DIR/codex")
+    [[ "$actual" == "$expected" ]]
+)
+checks=$((checks + 1))
 saved_config_dir="$INBOX_CONFIG_DIR"
 INBOX_CONFIG_DIR="$test_dir/shared profiles with spaces"
 check_run claude '' true false '' claude

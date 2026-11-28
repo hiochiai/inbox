@@ -26,7 +26,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /workspace
 
 # Create entrypoint script
-COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --chmod=755 boxes/antigravity/entrypoint.sh /usr/local/bin/entrypoint.sh
+
+LABEL io.github.hiochiai.inbox.ask="1" io.github.hiochiai.inbox.agent="antigravity"
+COPY --chmod=755 runtime/inbox-ask /usr/local/bin/inbox-ask
+COPY --chmod=755 runtime/ask-child /usr/local/lib/inbox/ask-child
+COPY skills/inbox-runtime/SKILL.md /usr/local/share/inbox/skills/inbox-runtime/SKILL.md
 
 WORKDIR /workspace
 

@@ -1,0 +1,98 @@
+#!/bin/bash
+set -euo pipefail
+fail() { printf 'inbox-ask: %s\n' "$*" >&2; exit 1; }
+
+if [[ $# == 1 && ( $1 == --help || $1 == -h ) ]]; then
+    cat <<'HELP'
+Usage: inbox-ask <claude|codex|antigravity> [-p <profile>]
+
+Send one text request on stdin and receive the child's final answer on stdout.
+Example: printf '%s\n' 'Review the current changes.' | inbox-ask codex -p reviewer
+
+On the host, sign in to the child profile and start the parent with -D <docker-socket>.
+The child reads the same project, uses its own writable profile and exits after answering.
+HELP
+    case "${INBOX_LAUNCH:-}" in
+        parent)
+            shared=off; [[ -z "${INBOX_SHARED_DIR:-}" ]] || shared=on
+            socket='not requested'; [[ ! -v INBOX_ASK_DAEMON ]] || socket=requested
+            printf 'Project: read-write. Profile: persistent. Shared mount: %s. Docker socket: %s.\n' "$shared" "$socket" ;;
+        child) echo 'Project: read-only. Profile: persistent. Shared mount: off. Docker socket: not forwarded.' ;;
+        *) echo 'Launch settings unknown. Check /proc/self/mountinfo for the actual mounts.' ;;
+    esac
+    exit 0
+fi
+
+agent=${1:-}
+case "$agent" in claude|codex|antigravity) ;; *) fail 'Expected a child agent. See inbox-ask --help.' ;; esac
+shift
+profile=$agent
+if (( $# )); then
+    [[ $# == 2 && $1 == -p && -n $2 && $2 != -* && $2 != */* && ! $2 =~ [[:cntrl:]] ]] ||
+        fail 'Expected -p followed by a single profile name. See inbox-ask --help.'
+    profile="$agent-$2"
+fi
+[[ ${INBOX_LAUNCH:-} == parent && -v INBOX_ASK_DAEMON && -S /var/run/docker.sock ]] ||
+    fail 'Start the parent on the host with -D <docker-socket>. Children cannot start another child.'
+cd -P .
+workdir=$PWD
+[[ $workdir == /workspace || $workdir == /workspace/* ]] || fail 'Change to a directory under /workspace.'
+project=${INBOX_ASK_WORKSPACE:-}
+[[ $project == /* && ! $project =~ [[:cntrl:]] ]] || fail 'Unsupported project path. Restart the parent from the project on the host.'
+
+[[ ${INBOX_ASK_PROFILES:-} != overflow ]] || fail 'The profile list exceeds the Docker environment size limit.'
+while IFS=$'\t' read -r name kind image source; do
+    [[ $name == "$profile" ]] && break
+done <<< "${INBOX_ASK_PROFILES:-}"
+[[ ${name:-} == "$profile" && $source == /* ]] ||
+    fail "Unknown child profile '$profile'. Create it and sign in on the host, then restart the parent."
+
+tmp=$(mktemp -d)
+docker_socket=(docker --host unix:///var/run/docker.sock)
+cleanup() {
+    if [[ -s $tmp/cid ]]; then
+        "${docker_socket[@]}" rm -f "$(cat "$tmp/cid")" >/dev/null 2>&1 || :
+    fi
+    rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+cat > "$tmp/request"
+[[ -s $tmp/request ]] || fail 'The request on stdin is empty.'
+unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH DOCKER_TLS
+daemon=$("${docker_socket[@]}" info --format '{{.ID}}') || fail 'Cannot connect to the mounted Docker socket.'
+[[ -n $daemon && $daemon == "$INBOX_ASK_DAEMON" ]] ||
+    fail 'The socket does not match the Docker daemon used to launch the parent.'
+
+format='{{.Id}} {{with .Config.Labels}}{{index . "io.github.hiochiai.inbox.agent"}} {{index . "io.github.hiochiai.inbox.ask"}}{{end}}'
+if ! metadata=$("${docker_socket[@]}" image inspect --format "$format" -- "$image" 2>/dev/null); then
+    [[ $kind != custom ]] || fail "Build the custom image for '$profile' on the host with inbox profile build-image."
+    "${docker_socket[@]}" pull -- "$image" >&2 || fail "Cannot obtain image '$image'."
+    metadata=$("${docker_socket[@]}" image inspect --format "$format" -- "$image")
+fi
+read -r image_id image_agent version <<< "$metadata"
+[[ $image_agent == "$agent" && $version == 1 ]] ||
+    fail "Image '$image' does not support inbox-ask for '$agent'. Check INBOX_IMAGE and update or rebuild the image."
+
+# Docker parses mount specifications as CSV, including doubled quotes inside quoted fields.
+bind_mount() {
+    local path=${1//\"/\"\"}
+    printf 'type=bind,"src=%s",dst=%s' "$path" "$2"
+}
+
+# Record the ID before attaching so cancellation during startup can remove exactly this child.
+"${docker_socket[@]}" create --rm --init --interactive \
+    --mount "$(bind_mount "$project" /workspace),readonly,bind-propagation=rprivate,bind-recursive=readonly" \
+    --mount "$(bind_mount "$source" /home/inbox)" --workdir "$workdir" \
+    -e "HOST_UID=$(id -u)" -e INBOX_LAUNCH=child "$image_id" > "$tmp/cid"
+"${docker_socket[@]}" start --attach --interactive "$(cat "$tmp/cid")" < "$tmp/request" > "$tmp/answer" &
+status=0
+wait "$!" || status=$?
+if (( status )); then
+    cat "$tmp/answer" >&2
+    printf "inbox-ask: Child '%s' failed (exit %s). Check its login on the host.\n" "$profile" "$status" >&2
+    exit "$status"
+fi
+cat "$tmp/answer"

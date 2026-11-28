@@ -33,9 +33,14 @@ RUN set -eux; \
     mkdir -p /workspace
 
 # Create entrypoint script
-COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --chmod=755 boxes/codex/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-COPY sign-in-with-chatgpt.cjs /usr/local/lib/inbox/sign-in-with-chatgpt.cjs
+COPY boxes/codex/sign-in-with-chatgpt.cjs /usr/local/lib/inbox/sign-in-with-chatgpt.cjs
+
+LABEL io.github.hiochiai.inbox.ask="1" io.github.hiochiai.inbox.agent="codex"
+COPY --chmod=755 runtime/inbox-ask /usr/local/bin/inbox-ask
+COPY --chmod=755 runtime/ask-child /usr/local/lib/inbox/ask-child
+COPY skills/inbox-runtime/SKILL.md /etc/codex/skills/inbox-runtime/SKILL.md
 
 WORKDIR /workspace
 

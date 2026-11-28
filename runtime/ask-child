@@ -1,0 +1,19 @@
+#!/bin/bash
+set -eu
+case "$1" in
+    claude)
+        exec claude -p --permission-mode dontAsk --add-dir "$HOME" \
+            --allowedTools 'Read,Glob,Grep,Write,Edit,Bash(inbox-ask --help)' ;;
+    codex) exec codex --no-daemon -a never exec --sandbox danger-full-access --skip-git-repo-check - ;;
+    antigravity)
+        if IFS= read -r -d '' prompt; then
+            echo 'inbox-ask: Antigravity requires text without NUL bytes.' >&2
+            exit 1
+        fi
+        export LC_ALL=C
+        if (( ${#prompt} + 10 > 32 * $(getconf PAGESIZE) )); then
+            echo 'inbox-ask: Request exceeds the Antigravity argument limit. Shorten the request or refer to a project file.' >&2
+            exit 1
+        fi
+        exec agy --mode plan --print="$prompt" ;;
+esac

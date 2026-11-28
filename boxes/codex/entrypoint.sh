@@ -37,6 +37,10 @@ if [[ -S "/var/run/docker.sock" ]]; then
 	usermod -aG "$DOCKER_GROUP" inbox
 fi
 
+if [[ "${INBOX_LAUNCH:-}" == child ]]; then
+    exec gosu inbox /usr/local/lib/inbox/ask-child codex
+fi
+
 # In CI (e.g. GitLab Runner docker executor), the runner passes its job shell
 # as the command. Run it as the inbox user instead of forcing the agent binary,
 # so the job script can invoke the agent itself after the setup above.

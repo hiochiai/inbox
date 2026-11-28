@@ -1,0 +1,10 @@
+**
+!boxes/
+!boxes/*/
+!boxes/*/entrypoint.sh
+!boxes/codex/sign-in-with-chatgpt.cjs
+!runtime/
+!runtime/*
+!skills/
+!skills/inbox-runtime/
+!skills/inbox-runtime/SKILL.md

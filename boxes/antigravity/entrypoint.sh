@@ -37,6 +37,19 @@ if [[ -S "/var/run/docker.sock" ]]; then
 	usermod -aG "$DOCKER_GROUP" inbox
 fi
 
+gosu inbox sh -c '
+    dir="$HOME/.gemini/config/skills"
+    link="$dir/inbox-runtime"
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+        mkdir -p "$dir" && ln -sT /usr/local/share/inbox/skills/inbox-runtime "$link" ||
+            { [ -e "$link" ] || [ -L "$link" ] || echo "Warning: Cannot register the InBox runtime skill." >&2; }
+    fi
+'
+
+if [[ "${INBOX_LAUNCH:-}" == child ]]; then
+    exec gosu inbox /usr/local/lib/inbox/ask-child antigravity
+fi
+
 # In CI (e.g. GitLab Runner docker executor), the runner passes its job shell
 # as the command. Run it as the inbox user instead of forcing the agent binary,
 # so the job script can invoke the agent itself after the setup above.

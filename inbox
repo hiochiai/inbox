@@ -81,7 +81,8 @@ Options:
   --sign-in-with-chatgpt
                         Start Codex ChatGPT browser login directly, then exit.
   -D, --docker-socket <path>
-                        Mount Docker socket for DooD (Docker outside of Docker).
+                        Mount the Docker socket for DooD. In supported images this
+                        also lets the agent request a child review with inbox-ask.
   -- <agent_args...>    Omit default agent arguments and pass remaining arguments
                         to the agent unchanged. Agent arguments require this separator.
 
@@ -286,6 +287,40 @@ function prepare_shared_mount() {
         -e INBOX_SHARED_DIR=/home/inbox/shared)
 }
 
+function image_for_profile() {
+    local agent="$1" directory="$2"
+    if [[ "$INBOX_IMAGE" == *:* ]]; then
+        printf '%s\n' "$INBOX_IMAGE"
+    elif [[ -f "$directory/Dockerfile" ]]; then
+        printf '%s:%s\n' "$INBOX_IMAGE" "${directory##*/}"
+    else
+        printf '%s:%s-%s\n' "$INBOX_IMAGE" "$INBOX_VERSION" "$agent"
+    fi
+}
+
+function ask_host_directory() {
+    local path
+    path=$(cd -P -- "$1" && printf '%s.' "$PWD") || return 1
+    path=${path%.}
+    [[ ! "$path" =~ [[:cntrl:]] ]] || return 1
+    printf '%s' "$path"
+}
+
+function ask_profiles() {
+    local directory name agent source kind
+    for directory in "$INBOX_CONFIG_DIR"/*; do
+        [[ -d "$directory" ]] || continue
+        name=${directory##*/}
+        agent=${name%%-*}
+        case "$agent" in claude|codex|antigravity) ;; *) continue ;; esac
+        [[ ! "$directory" =~ [[:cntrl:]] ]] || continue
+        source=$(ask_host_directory "$directory") || continue
+        kind=image
+        if [[ "$INBOX_IMAGE" != *:* && -f "$directory/Dockerfile" ]]; then kind=custom; fi
+        printf '%s\t%s\t%s\t%s\n' "$name" "$kind" "$(image_for_profile "$agent" "$directory")" "$source"
+    done
+}
+
 function run_agent() {
     local agent_name="$1"
     local profile_name="$2"
@@ -332,30 +367,17 @@ function run_agent() {
         fi
     fi
 
-    # Determine the final Docker image name
     local final_image_name
-    local dockerfile_path="${host_config_dir}/Dockerfile"
-
-    # 1. If INBOX_IMAGE has a tag, use it directly.
-    if [[ "${INBOX_IMAGE}" == *":"* ]]; then
-        final_image_name="${INBOX_IMAGE}"
-        echo "Using pre-tagged image from INBOX_IMAGE: ${final_image_name}"
-    # 2. Else, if a Dockerfile exists for the profile...
-    elif [[ -f "${dockerfile_path}" ]]; then
-        local custom_image_tag="${INBOX_IMAGE}:${config_dir_name}"
-        # Check if the custom image has been built
-        if docker image inspect "${custom_image_tag}" >/dev/null 2>&1; then
-            final_image_name="${custom_image_tag}"
-            echo "Using custom image for profile: ${final_image_name}"
-        else
-            # If not built, error out and instruct the user.
-            echo "Error: Dockerfile found at ${dockerfile_path}, but the corresponding image is not built." >&2
-            echo "Please run 'inbox profile build-image ${agent_name} ${profile_name}' to build it." >&2
-            exit 1
+    final_image_name=$(image_for_profile "$agent_name" "$host_config_dir")
+    if [[ "$INBOX_IMAGE" == *:* ]]; then
+        echo "Using pre-tagged image from INBOX_IMAGE: $final_image_name"
+    elif [[ -f "$host_config_dir/Dockerfile" ]]; then
+        if ! docker image inspect "$final_image_name" >/dev/null 2>&1; then
+            echo "Error: Dockerfile found at $host_config_dir/Dockerfile, but the corresponding image is not built." >&2
+            echo "Please run 'inbox profile build-image $agent_name $profile_name' to build it." >&2
+            return 1
         fi
-    # 3. Otherwise, fall back to the default agent-specific image.
-    else
-        final_image_name="${INBOX_IMAGE}:${INBOX_VERSION}-${agent_name}"
+        echo "Using custom image for profile: $final_image_name"
     fi
 
     local docker_run_cmd=("docker" "run" "-it" "--rm")
@@ -363,9 +385,23 @@ function run_agent() {
         docker_run_cmd+=("-p" "127.0.0.1:1455:61455" "-e" "INBOX_SIGN_IN_WITH_CHATGPT=1")
     fi
     docker_run_cmd+=("-v" "${host_config_dir}:/home/inbox")
-    docker_run_cmd+=("-v" "$(pwd):/workspace")
+    docker_run_cmd+=("-v" "$PWD:/workspace")
     docker_run_cmd+=("-e" "HOST_UID=$(id -u)")
     docker_run_cmd+=(${shared_mount_args[@]+"${shared_mount_args[@]}"})
+
+    if [[ "$agent_name" != gemini ]]; then
+        docker_run_cmd+=(-e INBOX_LAUNCH=parent)
+        if [[ -n "$docker_socket" ]]; then
+            local daemon_id profiles ask_project
+            ask_project=$(ask_host_directory .) || ask_project=
+            profiles=$(ask_profiles)
+            # Linux limits each environment string passed to the parent process.
+            if (( $(LC_ALL=C printf %s "$profiles" | wc -c) > 131052 )); then profiles=overflow; fi
+            daemon_id=$(docker info --format '{{.ID}}' 2>/dev/null) || daemon_id=''
+            docker_run_cmd+=(-e "INBOX_ASK_DAEMON=$daemon_id"
+                -e "INBOX_ASK_WORKSPACE=$ask_project" -e "INBOX_ASK_PROFILES=$profiles")
+        fi
+    fi
 
     # Add SSH Agent forwarding if requested
     if [[ "${enable_ssh_agent}" == "true" ]]; then
@@ -576,6 +612,12 @@ function main() {
                         exit 1
                     fi
                     case "$env_key" in
+                        INBOX_LAUNCH|INBOX_ASK_DAEMON|INBOX_ASK_WORKSPACE|INBOX_ASK_PROFILES)
+                            if [[ $command != gemini ]]; then
+                                echo "Error: Environment variable '$env_key' is reserved by InBox." >&2
+                                exit 1
+                            fi
+                            ;;
                         HOST_UID|INBOX_SIGN_IN_WITH_CHATGPT|INBOX_SHARED_DIR)
                             echo "Error: Environment variable '$env_key' is reserved by InBox." >&2
                             exit 1

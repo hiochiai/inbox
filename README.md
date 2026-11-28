@@ -65,7 +65,7 @@ To return to your saved work login, exit and run `inbox claude -p work --` again
 - [Pass agent arguments](./docs/passing_arguments.md)
 - [Add tools with a custom image](./docs/custom_images.md)
 - [Let an agent use Docker](./docs/docker_outside_of_docker.md)
-- [Ask Codex from Claude](./examples/agent-handoff/README.md)
+- [Ask another agent from a container](./examples/agent-handoff/README.md)
 - [All documentation](./docs/README.md) · [CLI reference](./docs/cli_reference.md)
 - [Contribute](./CONTRIBUTING.md)
 
