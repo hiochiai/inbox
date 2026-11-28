@@ -4,7 +4,7 @@ Put agent arguments after `--`. This example shows the agent's help.
 Run this in your host terminal.
 
 ```bash
-inbox codex -p work -n -- --help
+inbox codex -p work -- --help
 ```
 
 See [Pass agent arguments](../passing_arguments.md) for the full steps.

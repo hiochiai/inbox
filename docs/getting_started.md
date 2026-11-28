@@ -22,11 +22,11 @@ Run the commands below in your host terminal, from a project the agent may edit.
 2. Start a profile named `work`:
 
    ```bash
-   inbox claude -p work -n
+   inbox claude -p work --
    ```
 
    The first run may download an image. InBox creates `~/.inbox/claude-work` and starts Claude.
-   `-n` omits InBox's default flag that skips approvals. Your project, profile, and shared directory are still writable.
+   `--` omits InBox's default flag that skips approvals. Your project, profile, and shared directory are still writable.
    The [shared directory](./shared_mounts.md) is available to all profiles; use `--no-shared` to omit it.
 
 3. Follow the login prompts. Open the displayed URL in your browser when requested.
@@ -44,7 +44,7 @@ Run the commands below in your host terminal, from a project the agent may edit.
 5. Start the same profile again:
 
    ```bash
-   inbox claude -p work -n
+   inbox claude -p work --
    ```
 
    Your saved login and settings remain available. The provider may ask you to sign in again.

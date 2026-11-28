@@ -24,23 +24,23 @@ Follow the [installation steps](./docs/installation.md#release-installation), th
 Run this command from your project directory:
 
 ```bash
-inbox claude -p work -n
+inbox claude -p work --
 ```
 
 Follow the terminal login instructions. For another agent, use its guide below.
 
-Your agent can edit the project and read the selected profile. InBox normally skips agent approval prompts.
-`-n` omits that default; the agent's settings still control approvals. See the [security model](./docs/security.md).
+Your agent can edit the project and read the selected profile. Without `--`, InBox skips agent approval prompts.
+`--` omits that default; the agent's settings still control approvals. See the [security model](./docs/security.md).
 
 ### 3. Switch identities
 
 Exit the session, then use a separate profile:
 
 ```bash
-inbox claude -p personal -n
+inbox claude -p personal --
 ```
 
-To return to your saved work login, exit and run `inbox claude -p work -n` again.
+To return to your saved work login, exit and run `inbox claude -p work --` again.
 
 ## Agents
 

@@ -24,7 +24,7 @@ Run the commands in your host terminal with Docker running.
 3. Change to your Go project and start the profile:
 
    ```bash
-   inbox claude -p go -n
+   inbox claude -p go --
    ```
 
    Sign in if needed. Ask the agent to run `go version` and `rg --version`.

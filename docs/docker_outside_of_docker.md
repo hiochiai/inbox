@@ -8,7 +8,7 @@ This gives the agent broad control over Docker on the host.
 From your project directory, run:
 
 ```bash
-inbox claude -p work -n -D /var/run/docker.sock
+inbox claude -p work -D /var/run/docker.sock --
 ```
 
 Replace the socket path if your Docker installation uses a different one.
@@ -40,7 +40,7 @@ See [Ask Codex from Claude](../examples/agent-handoff/README.md) for the command
 Socket access lets an agent create and stop containers, mount host files, and access Docker volumes and networks.
 With a Docker daemon running as root, this can give the agent root access to the host.
 
-`-n` only changes approval defaults. It does not restrict Docker access.
+`--` only omits approval defaults. It does not restrict Docker access.
 See the [security model](./security.md#optional-host-connections).
 
 [Documentation index](./README.md) · [CLI reference](./cli_reference.md)

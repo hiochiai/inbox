@@ -24,8 +24,8 @@ This setting affects Claude's optional traffic. It does not block network access
 
 3. Restart the same profile:
 
-   ```bash
-   inbox claude -p work -n
+      ```bash
+   inbox claude -p work --
    ```
 
 For the unnamed profile, replace `claude-work` with `claude` in the paths and omit `-p work`.

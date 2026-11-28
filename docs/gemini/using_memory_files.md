@@ -23,8 +23,8 @@ These steps use the `work` profile.
 
 3. Restart the same profile:
 
-   ```bash
-   inbox gemini -p work -n
+      ```bash
+   inbox gemini -p work --
    ```
 
 ### File Location

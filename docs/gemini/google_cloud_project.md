@@ -28,8 +28,8 @@ For login, use the [Gemini guide](./getting_started.md).
 
 3. Start the same profile:
 
-   ```bash
-   inbox gemini -p work -n
+      ```bash
+   inbox gemini -p work --
    ```
 
 Host environment variables are not forwarded automatically. Set the value in the profile file above.

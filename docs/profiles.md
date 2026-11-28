@@ -8,11 +8,11 @@ Run these commands in your host terminal with InBox installed and Docker running
 1. From your project directory, start the `work` profile:
 
    ```bash
-   inbox claude -p work -n
+   inbox claude -p work --
    ```
 
    InBox creates `~/.inbox/claude-work` if needed. Follow the login prompts, then exit the agent.
-   `-n` omits the default flag that skips approvals. The agent can still edit your project.
+   `--` omits the default flag that skips approvals. The agent can still edit your project.
 
 2. Check the profile:
 
@@ -31,13 +31,13 @@ Use simple names such as `work` or `personal`.
 Exit your current session before starting another profile:
 
 ```bash
-inbox claude -p personal -n
+inbox claude -p personal --
 ```
 
 To return to work, exit again and run:
 
 ```bash
-inbox claude -p work -n
+inbox claude -p work --
 ```
 
 Switching profiles changes the login and settings. It does not copy your project.
@@ -48,7 +48,7 @@ Switching profiles does not switch or clear its contents.
 ### Use the unnamed profile
 
 ```bash
-inbox claude -n
+inbox claude --
 ```
 
 Without `-p`, Claude uses `~/.inbox/claude`. This is the **unnamed profile**.

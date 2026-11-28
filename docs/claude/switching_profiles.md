@@ -4,7 +4,7 @@ Exit your current session, then return to the `work` profile.
 Run this in your host terminal.
 
 ```bash
-inbox claude -p work -n
+inbox claude -p work --
 ```
 
 See [Create and switch profiles](../profiles.md#switch-or-return-to-a-profile) for the full steps.

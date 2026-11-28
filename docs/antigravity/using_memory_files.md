@@ -21,8 +21,8 @@ These steps use the `work` profile.
 
 3. Restart the same profile:
 
-   ```bash
-   inbox antigravity -p work -n
+      ```bash
+   inbox antigravity -p work --
    ```
 
 ### File Location

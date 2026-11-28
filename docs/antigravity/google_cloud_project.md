@@ -14,7 +14,7 @@ ENV GOOGLE_CLOUD_PROJECT=your-project-id
 After building, start the profile:
 
 ```bash
-inbox antigravity -p work -n
+inbox antigravity -p work --
 ```
 
 InBox does not forward host environment variables automatically.

@@ -5,7 +5,7 @@ Start a profile named `work`. InBox creates its directory if needed.
 Run this in your host terminal.
 
 ```bash
-inbox antigravity -p work -n
+inbox antigravity -p work --
 ```
 
 See [Create and switch profiles](../profiles.md) for the full steps.

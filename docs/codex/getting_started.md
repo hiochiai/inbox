@@ -13,7 +13,7 @@ Install [InBox](../installation.md) and start Docker. Run these commands in your
 2. Open the displayed URL in a browser on the Docker host. Complete sign-in.
    Keep the terminal open until login succeeds. The command then exits.
 
-This login command needs no `-n` and accepts no extra agent arguments.
+This login command accepts no extra agent arguments.
 Both the launcher and Codex image must support direct ChatGPT login.
 
 ### Start using Codex
@@ -21,16 +21,16 @@ Both the launcher and Codex image must support direct ChatGPT login.
 From your project directory, run:
 
 ```bash
-inbox codex -p work -n
+inbox codex -p work --
 ```
 
 Your login is saved in `~/.inbox/codex-work/.codex`.
 Exit and run the same command to return to your profile.
-`-n` omits InBox's default flag that skips approvals; your project remains writable.
+`--` omits InBox's default flag that skips approvals; your project remains writable.
 
 ### Login problems
 
-- To check your login, run `inbox codex -p work -n -- login status`.
+- To check your login, run `inbox codex -p work -- login status`.
 - If port 1455 is occupied, stop the other login listener and retry.
 - Refresh both the launcher and image using the [update guide](../installation.md#updates-and-image-versions).
 - For a remote Docker daemon, use a callback tunnel or try device code login below.
@@ -38,7 +38,7 @@ Exit and run the same command to return to your profile.
 ### Alternative: device code login
 
 ```bash
-inbox codex -p work -n -- login --device-auth
+inbox codex -p work -- login --device-auth
 ```
 
 Open the displayed URL and enter the code. This method needs no port forwarding.

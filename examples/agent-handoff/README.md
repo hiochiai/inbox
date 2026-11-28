@@ -30,7 +30,7 @@ Claude container --> Host Docker service --> Codex container
 3. Start Claude with Docker access:
 
    ```bash
-   inbox claude -p work -n -D /var/run/docker.sock
+   inbox claude -p work -D /var/run/docker.sock --
    ```
 
    Adjust the socket path for your installation. See [Docker setup](../../docs/docker_outside_of_docker.md) if access fails.

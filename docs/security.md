@@ -13,7 +13,7 @@ The [default shared directory](./shared_mounts.md) exposes `~/.inbox/shared` rea
 Work and personal profiles share these files by default.
 Agents can read, change, or delete other sessions' shared data, which persists after container exit.
 Keep credentials and profile-private data outside this directory. Concurrent writers must coordinate their own updates.
-The `--no-shared` option omits this mount only; `-n` does not disable it.
+The `--no-shared` option omits this mount only; `--` does not disable it.
 Other mounts can still expose the same files. Neither option creates a security boundary.
 
 Docker isolation depends on your Docker setup and operating system. It does not guarantee protection against container escapes.
@@ -27,13 +27,13 @@ The container is removed at exit; files in the project, profile, and shared dire
 | Profile at `/home/inbox` | Read and write, including credentials and saved settings |
 | Shared directory at `/home/inbox/shared` | Read and write across all agents and profiles; omitted with `--no-shared` |
 | Network | Normal Docker networking; InBox does not filter outgoing data |
-| Approval prompts | InBox adds flags that skip prompts unless you use `-n` |
+| Approval prompts | InBox adds flags that skip prompts unless you pass `--` |
 | Container user | Startup begins as root, attempts user-ID setup, then runs as `inbox`. Package-manager sudo is allowed. |
 
 See the [CLI reference](./cli_reference.md#launch-an-agent) for each agent's default flag.
 Direct ChatGPT login omits these flags automatically.
 
-`-n` only omits InBox's default flag. The agent's settings still control approvals and its own sandbox.
+`--` only omits InBox's default flag. The agent's settings still control approvals and its own sandbox.
 InBox adds no capability restrictions, read-only root filesystem, resource limits, or restricted network.
 
 An agent can read credentials in its profile. Profiles organize accounts; they do not isolate users who distrust each other.

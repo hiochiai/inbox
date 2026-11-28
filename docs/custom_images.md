@@ -63,7 +63,7 @@ For the Antigravity example, use `python3 --version && pip3 --version`.
 From your project directory, start the profile:
 
 ```bash
-inbox "$inbox_agent" -p "$inbox_profile" -n
+inbox "$inbox_agent" -p "$inbox_profile" --
 ```
 
 Expect `Using custom image for profile`. Sign in if this profile has no saved login.

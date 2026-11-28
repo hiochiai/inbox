@@ -7,11 +7,11 @@ Install [InBox](../installation.md) and start Docker.
 Run this in your host terminal, from your project directory:
 
 ```bash
-inbox antigravity -p work -n
+inbox antigravity -p work --
 ```
 
 Follow the setup prompts and choose the login method for your account.
-`-n` omits InBox's default flag that skips approvals; your project remains writable.
+`--` omits InBox's default flag that skips approvals; your project remains writable.
 
 ### 2. Get Authentication URL
 
@@ -29,7 +29,7 @@ After signing in, continue in the current session.
 To return later, exit and run the same command:
 
 ```bash
-inbox antigravity -p work -n
+inbox antigravity -p work --
 ```
 
 [Documentation index](../README.md) · [Manage profiles](../profiles.md) · [Security model](../security.md)

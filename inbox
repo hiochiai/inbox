@@ -62,7 +62,7 @@ function print_usage() {
 InBox runs coding agents in disposable Docker containers with persistent profiles.
 
 Usage:
-  inbox <agent> [-p <profile>] [-n] [--no-shared] [-A] [--sign-in-with-chatgpt] [-D <path>] [-e <KEY[=VALUE]>] [-- agent_args...]
+  inbox <agent> [-p <profile>] [--no-shared] [-A] [--sign-in-with-chatgpt] [-D <path>] [-e <KEY[=VALUE]>] [-- agent_args...]
   inbox [command] [command_options]
 
 Agents:
@@ -76,20 +76,20 @@ Options:
                         Set a container variable or forward an exported host variable.
                         Repeatable; last value wins. Unset host variables are errors.
   -p, --profile <name>  Use a specific profile for the agent.
-  -n, --no-defaults     Do not use the default arguments for the agent.
   --no-shared          Do not mount ~/.inbox/shared for this launch.
   -A, --ssh-agent       Enable SSH Agent forwarding to the container.
   --sign-in-with-chatgpt
                         Start Codex ChatGPT browser login directly, then exit.
   -D, --docker-socket <path>
                         Mount Docker socket for DooD (Docker outside of Docker).
-  -- <agent_args...>    Pass remaining arguments to the agent unchanged.
-                        Agent arguments require this separator.
+  -- <agent_args...>    Omit default agent arguments and pass remaining arguments
+                        to the agent unchanged. Agent arguments require this separator.
 
-Defaults skip agent approval prompts. Use -n to omit those defaults.
+Without --, InBox adds default flags that skip agent approval prompts.
+Use -- to omit those defaults.
 The current directory and selected profile are mounted read-write.
 ~/.inbox/shared is mounted read-write at /home/inbox/shared across all agents and profiles.
-Use --no-shared to omit this default shared mount; -n does not disable it.
+Use --no-shared to omit this default shared mount; -- does not disable it.
 
 Commands:
   profile               Manage agent profiles.
@@ -594,10 +594,6 @@ function main() {
                     profile="$2"
                     shift 2
                     ;;
-                -n|--no-defaults)
-                    use_default_args="false"
-                    shift
-                    ;;
                 --no-shared)
                     enable_shared="false"
                     shift
@@ -620,6 +616,7 @@ function main() {
                     shift 2
                     ;;
                 --)
+                    use_default_args="false"
                     shift
                     pass_through_args+=("$@")
                     break

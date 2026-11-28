@@ -9,7 +9,7 @@ InBox creates it when needed. Files remain on the host after a session ends.
 ```bash
 # Create a place for reference files, then start an agent
 mkdir -p "$HOME/.inbox/shared/reference"
-inbox claude -p work -n
+inbox claude -p work --
 ```
 
 Ask the agent to use `/home/inbox/shared/reference`.
@@ -24,13 +24,13 @@ Coordinate concurrent writes yourself. See the [security model](./security.md).
 
 ```bash
 # Omit the default shared mount for this launch
-inbox claude -p work -n --no-shared
+inbox claude -p work --no-shared --
 ```
 
 Put `--no-shared` before `--`. It also works for direct login and is not saved in the profile.
 It skips shared-directory creation and does not set `INBOX_SHARED_DIR`.
 Project and profile mounts may still expose the same host files.
-`-n` only changes agent approval defaults; it does not disable sharing.
+`--` only omits agent approval defaults; it does not disable sharing.
 
 ### Existing profiles and permissions
 

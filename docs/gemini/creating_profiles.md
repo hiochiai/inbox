@@ -6,7 +6,7 @@ Start a profile named `work`. InBox creates its directory if needed.
 Run this in your host terminal.
 
 ```bash
-inbox gemini -p work -n
+inbox gemini -p work --
 ```
 
 See [Create and switch profiles](../profiles.md) for the full steps.

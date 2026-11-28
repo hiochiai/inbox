@@ -29,7 +29,7 @@ Run these commands in your host terminal after installing InBox.
    inbox
    ```
 
-This uses InBox's default flags that skip agent approvals. To omit them, run `inbox claude -p work -n` instead.
+This uses InBox's default flags that skip agent approvals. To omit them, run `inbox claude -p work --` instead.
 Starting `inbox` with no arguments does not enable SSH or Docker socket access.
 
 Setting a default does not create a profile directory. The first launch creates it.

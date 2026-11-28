@@ -83,30 +83,26 @@ function check_error() {
 }
 
 for agent in antigravity claude codex gemini; do
-    for defaults in true false; do
-        options=()
-        [[ "$defaults" == true ]] || options=(-n)
-        forwarded=()
-        check_run "$agent" '' "$defaults" false '' "$agent" ${options[@]+"${options[@]}"}
-        check_run "$agent" '' "$defaults" false '' "$agent" ${options[@]+"${options[@]}"} --
-        forwarded=('')
-        check_run "$agent" '' "$defaults" false '' "$agent" ${options[@]+"${options[@]}"} -- ''
-        forwarded=(--help --version 'hello world' '' '*.txt' $'line one\nline two' '"quoted"' '$(touch should-not-exist)' '`touch should-not-exist`' 'back\slash' '日本語')
-        check_run "$agent" '' "$defaults" false '' "$agent" ${options[@]+"${options[@]}"} -- "${forwarded[@]}"
-        forwarded=(-p work --profile native -n --no-defaults -A --ssh-agent -D /agent/socket --docker-socket /other -- - --unknown --profile=agent)
-        check_run "$agent" '' "$defaults" false '' "$agent" ${options[@]+"${options[@]}"} -- "${forwarded[@]}"
-        test ! -e should-not-exist
-    done
+    forwarded=()
+    check_run "$agent" '' true false '' "$agent"
+    check_run "$agent" '' false false '' "$agent" --
+    forwarded=('')
+    check_run "$agent" '' false false '' "$agent" -- ''
+    forwarded=(--help --version 'hello world' '' '*.txt' $'line one\nline two' '"quoted"' '$(touch should-not-exist)' '`touch should-not-exist`' 'back\slash' '日本語')
+    check_run "$agent" '' false false '' "$agent" -- "${forwarded[@]}"
+    forwarded=(-p work --profile native -n --no-defaults -A --ssh-agent -D /agent/socket --docker-socket /other -- - --unknown --profile=agent)
+    check_run "$agent" '' false false '' "$agent" -- "${forwarded[@]}"
+    test ! -e should-not-exist
 
     forwarded=()
-    check_run "$agent" work false true "$test_dir/docker socket" "$agent" -p work -n -A -D "$test_dir/docker socket"
-    check_run "$agent" work false true "$test_dir/docker socket" "$agent" --docker-socket "$test_dir/docker socket" --ssh-agent --no-defaults --profile work --
-    check_run "$agent" last false true /last "$agent" -p first -D /first -A -A -n -n --profile last --docker-socket /last
-    forwarded=(mcp add --profile child -- -n '')
-    check_run "$agent" work false false '' "$agent" -p work -n -- "${forwarded[@]}"
+    check_run "$agent" work false true "$test_dir/docker socket" "$agent" -p work -A -D "$test_dir/docker socket" --
+    check_run "$agent" work false true "$test_dir/docker socket" "$agent" --docker-socket "$test_dir/docker socket" --ssh-agent --profile work --
+    check_run "$agent" last false true /last "$agent" -p first -D /first -A -A --profile last --docker-socket /last --
+    forwarded=(mcp add --profile child -- -n --no-defaults '')
+    check_run "$agent" work false false '' "$agent" -p work -- "${forwarded[@]}"
 
     # Unsupported flags, positional/empty arguments, and implicit forwarding fail.
-    for bad in --help --version --unknown prompt '' - --profile=work -pwork -nA; do
+    for bad in -n --no-defaults --help --version --unknown prompt '' - --profile=work -pwork -nA; do
         check_error 'Agent arguments must follow --' "$agent" "$bad"
     done
     check_error 'Agent arguments must follow --' "$agent" -p work prompt -- --help
@@ -122,7 +118,7 @@ for agent in antigravity claude codex gemini; do
     forwarded=()
     saved_socket="$SSH_AUTH_SOCK"
     SSH_AUTH_SOCK=''
-    check_run "$agent" '' true false '' "$agent" -A --
+    check_run "$agent" '' false false '' "$agent" -A --
     grep -q 'SSH_AUTH_SOCK is not set' "$test_dir/output"
     SSH_AUTH_SOCK="$saved_socket"
 done
@@ -135,7 +131,7 @@ INBOX_TEST_LOCAL=local
 for agent in antigravity claude codex gemini; do
     expected_env=('MODE=first' 'MODE=last' 'EMPTY=' 'EQUALS=a=b' 'DASH=-value' $'TEXT=hello world\n日本語\n' 'LITERAL=$(touch should-not-exist) *.txt' INBOX_TEST_EXPORTED INBOX_TEST_EMPTY)
     forwarded=(-e 'AGENT=value' --env '')
-    check_run "$agent" work true false '' "$agent" -p work -e 'MODE=first' --env 'MODE=last' -e 'EMPTY=' -e 'EQUALS=a=b' -e 'DASH=-value' -e $'TEXT=hello world\n日本語\n' -e 'LITERAL=$(touch should-not-exist) *.txt' -e INBOX_TEST_EXPORTED --env INBOX_TEST_EMPTY -- "${forwarded[@]}"
+    check_run "$agent" work false false '' "$agent" -p work -e 'MODE=first' --env 'MODE=last' -e 'EMPTY=' -e 'EQUALS=a=b' -e 'DASH=-value' -e $'TEXT=hello world\n日本語\n' -e 'LITERAL=$(touch should-not-exist) *.txt' -e INBOX_TEST_EXPORTED --env INBOX_TEST_EMPTY -- "${forwarded[@]}"
     test ! -e should-not-exist
     expected_env=()
     check_error 'not set or exported' "$agent" -e INBOX_TEST_MISSING
@@ -162,7 +158,7 @@ forwarded=()
 rmdir "$INBOX_CONFIG_DIR/shared"
 expect_shared=false
 for agent in antigravity claude codex gemini; do
-    check_run "$agent" work false false '' "$agent" -p work -n --no-shared --no-shared
+    check_run "$agent" work false false '' "$agent" -p work --no-shared --no-shared --
     test ! -e "$INBOX_CONFIG_DIR/shared"
 done
 expect_sign_in_with_chatgpt=true
@@ -172,7 +168,7 @@ test ! -e "$INBOX_CONFIG_DIR/shared"
 expect_sign_in_with_chatgpt=false
 expect_shared=true
 forwarded=(--no-shared)
-check_run claude '' false false '' claude -n -- --no-shared
+check_run claude '' false false '' claude -- --no-shared
 test -d "$INBOX_CONFIG_DIR/shared"
 forwarded=()
 
@@ -248,7 +244,7 @@ expect_sign_in_with_chatgpt=false
 # Callback forwarding is opt-in and restricted to Codex.
 expect_sign_in_with_chatgpt=true
 forwarded=(login)
-check_run codex work false false '' codex -p work -n --sign-in-with-chatgpt
+check_run codex work false false '' codex -p work --sign-in-with-chatgpt
 forwarded=(login)
 check_run codex '' false false '' codex --sign-in-with-chatgpt
 check_run codex '' false false '' codex --sign-in-with-chatgpt --
@@ -258,7 +254,7 @@ check_error "cannot be combined" codex --sign-in-with-chatgpt -- --device-auth
 check_error "cannot be combined" codex --sign-in-with-chatgpt -- ""
 check_error "Agent arguments must follow --" codex --auth-callback
 forwarded=(--sign-in-with-chatgpt)
-check_run codex '' false false '' codex -n -- --sign-in-with-chatgpt
+check_run codex '' false false '' codex -- --sign-in-with-chatgpt
 for agent in claude gemini antigravity; do
     check_error 'only supported for codex' "$agent" --sign-in-with-chatgpt
 done
@@ -384,7 +380,7 @@ INBOX_IMAGE="$INBOX_IMAGE" PATH="$test_dir/bin:$PATH" bash -c '
     INBOX_CONFIG_DIR="$2/profiles"
     DEFAULT_CONFIG_FILE="$INBOX_CONFIG_DIR/default.conf"
     ENV_CONFIG_FILE="$INBOX_CONFIG_DIR/config.env"
-    main claude -n -- --version
+    main claude -- --version
 ' test "$repo_dir" "$test_dir" > /dev/null 2>&1 || status=$?
 test "$status" = 37
 checks=$((checks + 1))

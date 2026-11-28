@@ -21,16 +21,16 @@ Run file commands in your host terminal.
 3. Restart the same profile:
 
    ```bash
-   inbox codex -p work -n
+   inbox codex -p work --
    ```
 
 For one session only, use a command-line override:
 
 ```bash
-inbox codex -p work -n -- -c 'web_search="disabled"'
+inbox codex -p work -- -c 'web_search="disabled"'
 ```
 
-Command-line arguments override file settings. `-n` lets the agent's settings control approvals and its own sandbox.
+Command-line arguments override file settings. `--` lets the agent's settings control approvals and its own sandbox.
 For the unnamed profile, replace `codex-work` with `codex` in the paths and omit `-p work`.
 See the [configuration guide](https://learn.chatgpt.com/docs/config-file/config-basic) for more settings.
 

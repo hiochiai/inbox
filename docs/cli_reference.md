@@ -6,7 +6,7 @@ Run commands in your host terminal unless stated otherwise.
 ### Launch an agent
 
 ```text
-inbox <agent> [-p <profile>] [-n] [--no-shared] [-A] [-D <socket>] [-e <KEY[=VALUE]>] [--sign-in-with-chatgpt] [-- agent_args...]
+inbox <agent> [-p <profile>] [--no-shared] [-A] [-D <socket>] [-e <KEY[=VALUE]>] [--sign-in-with-chatgpt] [-- agent_args...]
 ```
 
 Agents: `claude`, `codex`, `antigravity`, and `gemini` (deprecated in InBox).
@@ -15,37 +15,37 @@ Agents: `claude`, `codex`, `antigravity`, and `gemini` (deprecated in InBox).
 | --- | --- | --- |
 | `-p`, `--profile <name>` | Unnamed profile | Select a profile for this agent |
 | `-e`, `--env <KEY[=VALUE]>` | No extra variables | Set a value or forward an exported host variable; repeatable |
-| `-n`, `--no-defaults` | Off | Omit the default flag that skips agent approvals |
 | `--no-shared` | Off | Omit the default shared mount for this launch |
 | `-A`, `--ssh-agent` | Off | Forward `SSH_AUTH_SOCK`; warn if unset |
 | `-D`, `--docker-socket <path>` | No socket | Mount at `/var/run/docker.sock`; warn but continue if the source is not a socket |
 | `--sign-in-with-chatgpt` | Off | Codex only: sign in through a browser, then exit |
-| `--` | No agent arguments | Pass the following arguments unchanged to the agent |
+| `--` | Not used | Omit default agent flags and pass following arguments unchanged to the agent |
 
 ```bash
 # Show Claude's help using the work profile
-inbox claude -p work -n -- --help
+inbox claude -p work -- --help
 ```
 
 Argument rules:
 
 - Put InBox options before `--` and agent arguments after it.
 - Unknown options and positional arguments before `--` are errors.
+- `-n` and `--no-defaults` were removed; before `--` they fail as unexpected InBox arguments, and after `--` they pass to the agent.
 - Give option values as separate, non-empty arguments. Values cannot start with `-`.
 - Joined or attached values such as `--profile=work`, `--env=KEY=value`, and `-eKEY=value` are unsupported.
-- Combined flags such as `-nA` are unsupported.
+- Combined flags such as `-DA` are unsupported.
 - Repeated profile or socket options use the last value.
 - InBox removes the first `--`. Later separators and empty arguments are preserved.
-- `--` alone is allowed and adds no agent arguments.
+- `--` alone omits default agent flags and passes no agent arguments.
 
-| Agent | Default flag, omitted with `-n` |
+| Agent | Default flag when `--` is omitted |
 | --- | --- |
 | Claude, Antigravity | `--dangerously-skip-permissions` |
 | Codex | `--dangerously-bypass-approvals-and-sandbox` |
 | Gemini | `--yolo` |
 
-Default flags come before agent arguments. With `-n`, the agent's settings control approvals and its own sandbox.
-`-n` adds no Docker restrictions. See the [security model](./security.md).
+Without `--`, InBox passes the agent's default flag. With `--`, InBox passes only the arguments after `--`, so the agent's settings control approvals and its own sandbox.
+`--` adds no Docker restrictions. See the [security model](./security.md).
 
 ### Pass environment variables
 
@@ -72,7 +72,7 @@ InBox does not print environment values; they remain accessible inside the conta
 inbox codex -p work --sign-in-with-chatgpt
 ```
 
-This action runs `codex login` and exits after login. It omits default approval flags, even without `-n`.
+This action runs `codex login` and exits after login. It omits default approval flags even when `--` is omitted.
 Other agents reject this option. Extra arguments after `--` are rejected; an empty separator is allowed.
 
 The login action publishes host `127.0.0.1:1455` to container port `61455`.
@@ -152,9 +152,17 @@ Docker may reuse cached images. See [image updates](./installation.md#updates-an
 
 ### Argument migration
 
-InBox v0.15.0 requires `--` before agent arguments. v0.14.1 used implicit forwarding and did not support this separator.
+InBox removed `-n` and `--no-defaults`. Using `--` now omits default agent flags and passes only the arguments after `--`.
 
-| Old command | v0.15.0 or newer |
+| Purpose | v0.19.0 | After change |
+| --- | --- | --- |
+| Start interactively without default flags | `inbox codex -n` | `inbox codex --` |
+| Run an agent subcommand unchanged | `inbox codex -n -- mcp list` | `inbox codex -- mcp list` |
+| Pass a prompt while skipping approvals and sandbox | `inbox codex -- "Review these changes"` | `inbox codex -- --dangerously-bypass-approvals-and-sandbox "Review these changes"` |
+
+InBox v0.15.0 introduced `--` before agent arguments. v0.14.1 used implicit forwarding and did not support this separator.
+
+| Old command | v0.15.0 to v0.19.0 |
 | --- | --- |
 | `inbox claude --help` | `inbox claude -- --help` |
 | `inbox codex "Explain this project"` | `inbox codex -- "Explain this project"` |

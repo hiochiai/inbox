@@ -6,7 +6,7 @@ InBox does not install a Slack server or manage its credentials.
 1. Check the agent's MCP setup commands from your host terminal:
 
    ```bash
-   inbox claude -p work -n -- mcp --help
+   inbox claude -p work -- mcp --help
    ```
 
 2. Follow your chosen server's setup guide. Save its configuration in the same `work` profile.
@@ -15,7 +15,7 @@ InBox does not install a Slack server or manage its credentials.
 3. Restart the profile and check that the agent lists the configured tools:
 
    ```bash
-   inbox claude -p work -n
+   inbox claude -p work --
    ```
 
 InBox does not forward host environment variables automatically.
