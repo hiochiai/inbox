@@ -30,10 +30,10 @@ The container is removed at exit; files in the project, profile, and shared dire
 | Approval prompts | InBox adds flags that skip prompts unless you pass `--` |
 | Container user | Startup begins as root, attempts user-ID setup, then runs as `inbox`. Package-manager sudo is allowed. |
 
-See the [CLI reference](./cli_reference.md#launch-an-agent) for each agent's default flag.
+See the [CLI reference](./cli_reference.md#launch-an-agent) for each agent's default flags.
 Direct ChatGPT login omits these flags automatically.
 
-`--` only omits InBox's default flag. The agent's settings still control approvals and its own sandbox.
+`--` only omits InBox's default flags. The agent's settings still control approvals and its own sandbox.
 InBox adds no capability restrictions, read-only root filesystem, resource limits, or restricted network.
 
 An agent can read credentials in its profile. Profiles organize accounts; they do not isolate users who distrust each other.

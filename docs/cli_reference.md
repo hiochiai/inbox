@@ -38,13 +38,15 @@ Argument rules:
 - InBox removes the first `--`. Later separators and empty arguments are preserved.
 - `--` alone omits default agent flags and passes no agent arguments.
 
-| Agent | Default flag when `--` is omitted |
+| Agent | Default flags when `--` is omitted |
 | --- | --- |
 | Claude, Antigravity | `--dangerously-skip-permissions` |
-| Codex | `--dangerously-bypass-approvals-and-sandbox` |
+| Codex | `--dangerously-bypass-approvals-and-sandbox --no-daemon` |
 | Gemini | `--yolo` |
 
-Without `--`, InBox passes the agent's default flag. With `--`, InBox passes only the arguments after `--`, so the agent's settings control approvals and its own sandbox.
+Without `--`, InBox passes the agent's default flags. For Codex, `--no-daemon` is included so Codex uses its built-in server instead of the external `app-server` daemon.
+With `--`, InBox omits all default flags (including `--no-daemon` for Codex) and passes only the arguments after `--`, so the agent's settings control approvals and its own sandbox.
+To omit approval defaults for Codex while keeping the built-in server, pass `--no-daemon` after `--` (for example, `inbox codex -- --no-daemon`).
 `--` adds no Docker restrictions. See the [security model](./security.md).
 
 ### Pass environment variables

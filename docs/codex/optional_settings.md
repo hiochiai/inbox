@@ -30,7 +30,8 @@ For one session only, use a command-line override:
 inbox codex -p work -- -c 'web_search="disabled"'
 ```
 
-Command-line arguments override file settings. `--` lets the agent's settings control approvals and its own sandbox.
+Command-line arguments override file settings. `--` omits InBox's default flags (both `--dangerously-bypass-approvals-and-sandbox` and `--no-daemon`), so the agent's settings control approvals and its own sandbox.
+To keep the built-in server when using `--`, pass `--no-daemon` after `--` (for example, `inbox codex -p work -- --no-daemon`).
 For the unnamed profile, replace `codex-work` with `codex` in the paths and omit `-p work`.
 See the [configuration guide](https://learn.chatgpt.com/docs/config-file/config-basic) for more settings.
 

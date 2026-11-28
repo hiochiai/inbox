@@ -51,7 +51,7 @@ function check_run() {
     if [[ "$defaults" == true ]]; then
         case "$agent" in
             claude|antigravity) expected+=(--dangerously-skip-permissions) ;;
-            codex) expected+=(--dangerously-bypass-approvals-and-sandbox) ;;
+            codex) expected+=(--dangerously-bypass-approvals-and-sandbox --no-daemon) ;;
             gemini) expected+=(--yolo) ;;
         esac
     fi
