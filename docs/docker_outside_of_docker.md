@@ -27,7 +27,7 @@ Expect a list of running containers on the host. If access fails, check the sock
 ### How It Works
 
 The image includes the Docker CLI. `-D` mounts the host socket at `/var/run/docker.sock` inside the container.
-The entrypoint tries to add the agent user to the socket's group. That group must exist in the image.
+The entrypoint adds the agent user to the socket's numeric group ID. It creates a group inside the container if that ID is missing.
 Rootless Docker and Docker Desktop may need extra configuration.
 
 ### Calling another coding agent
