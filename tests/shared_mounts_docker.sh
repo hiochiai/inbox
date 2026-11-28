@@ -4,6 +4,20 @@ set -euo pipefail
 image="${1:?Usage: bash tests/shared_mounts_docker.sh <image> [platform]}"
 platform_args=()
 [[ -z "${2:-}" ]] || platform_args=(--platform "$2")
+
+# Exercise socket access without exposing the host Docker daemon.
+docker run --rm ${platform_args[@]+"${platform_args[@]}"} --network none -e CI=true \
+    --entrypoint bash "$image" -ec '
+        socket=/var/run/docker.sock
+        gid=23459
+        while getent group "$gid" >/dev/null; do ((gid+=1)); done
+        ssh-agent -a "$socket" >/dev/null
+        chown "0:$gid" "$socket"
+        chmod 660 "$socket"
+        /usr/local/bin/entrypoint.sh test -w "$socket"
+        test "$(stat -c %u:%g:%a "$socket")" = "0:$gid:660"
+    '
+
 test_dir=$(mktemp -d)
 reader_id=''
 function cleanup() {

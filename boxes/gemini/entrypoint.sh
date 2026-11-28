@@ -33,8 +33,11 @@ fi
 
 # Fix permissions for Docker socket (DooD)
 if [[ -S "/var/run/docker.sock" ]]; then
-	DOCKER_GROUP=$(stat -c '%G' /var/run/docker.sock)
-	usermod -aG "$DOCKER_GROUP" inbox
+    socket_gid=$(stat -Lc '%g' /var/run/docker.sock) || exit 1
+    if ! getent group "$socket_gid" >/dev/null; then
+        groupadd -g "$socket_gid" "inbox-docker-$socket_gid" || exit 1
+    fi
+    usermod -aG "$socket_gid" inbox || exit 1
 fi
 
 # In CI (e.g. GitLab Runner docker executor), the runner passes its job shell
